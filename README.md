@@ -1,11 +1,14 @@
 # PodcastOS 🎙️
 
-### The Production-Quality AI Operating System for Modern Podcast Teams
+Podcast OS is a prototype for podcast production workflows, including guest research, transcript search, clip discovery, and sponsor outreach.
 
-PodcastOS is a modular, high-fidelity AI-driven platform designed to automate guest research, question preparation, transcript search, viral clip detection, and sponsor outreach. Engineered for world-class media production houses and studios, it provides a streamlined internal OS experience for media executives, creators, and showrunners.
+## Walk through a producer workflow
 
-> [!NOTE]
-> **Production Notice:** PodcastOS is a universal operating system for podcast studios, creator networks, and media companies globally.
+1. Start the app using the local setup below. Leave the Gemini key empty to explore with mock responses.
+2. Open PodcastGPT and inspect how an answer presents a quote and timestamp. Then open Shorts Finder to see how a candidate clip is presented.
+3. Use a transcript you have permission to process when trying the live workflow. Treat the clip score as a ranking heuristic.
+
+[Watch the recorded walkthrough](./Screen%20Recording%202026-07-20%20175011.mp4)
 
 ---
 
@@ -52,14 +55,14 @@ graph TD
 
 ## ✨ Features (Phases Breakdown)
 
-### Phase 1: MVP (Complete & Fully Functional)
+### Phase 1: MVP
 1. **Guest Research Agent:** Automates bio synthesis, career timelines, financial records, industry competitors, and drafts **50 categorized interview questions** (Icebreakers, Contrarian, Future, business, etc.).
 2. **PodcastGPT:** Semantic transcript query tool powered by ChromaDB. Search transcripts using natural queries (e.g., *"What did Nikhil Kamath say about option trading?"*) and get back exact quotes, timestamps, and confidence scores.
 3. **Viral Shorts Finder:** Analyzes transcripts or video contexts to identify high-retention hooks, predicted viral scores, vertical subtitles, and writes copywriting hooks for TikTok, YouTube Shorts, and Reels.
 4. **Knowledge Base:** Upload console supporting PDF, DOCX, TXT, CSV, and Markdown. Automatic extraction, chunking, and embedding.
 5. **Dashboard:** Unified command console featuring usage metrics, token parameters, estimated API cost trackers, and recent activity logs.
 
-### Phase 2: Engagement & Partnerships (Fully Functional)
+### Phase 2: Engagement & Partnerships
 1. **Content Repurposer:** Repurposes raw transcript segments into LinkedIn posts (with custom tone styles: Naval, Alex Hormozi, Raj Shamani, Justin Welsh), Twitter threads, carousels, and newsletters.
 2. **Sponsor Outreach:** Scrapes sponsor websites, maps consumer demographics, and writes personalized pitch emails, proposal outlines, and ROI briefs.
 3. **Prompt Library:** A repository of advanced prompt templates categorized for content strategy, marketing, and sales. Bookmark and favorite templates.
@@ -79,17 +82,17 @@ graph TD
 - npm
 
 ### 1. Backend Setup
-Navigate to the `backend/` directory:
+From the repository root, install dependencies and start the backend:
 ```bash
 # Set up Python virtual environment
 python -m venv venv
 source venv/bin/activate  # On Windows: .\venv\Scripts\activate
 
 # Install requirements
-pip install -r requirements.txt
+python -m pip install -r backend/requirements.txt
 
 # Start local server
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+python -m uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 *Note: The SQLite database initializes and pre-seeds itself on startup.*
 
@@ -104,10 +107,9 @@ npm run dev
 ```
 
 ### 3. Environment Variables
-Create a `.env` file in the `backend/` directory:
+For the repository-root command above, place `.env` in the repository root. Start the server from that same directory.
 ```env
 GEMINI_API_KEY=your_gemini_api_key  # Optional: Defaults to high-fidelity mock Demo Mode
-TAVILY_API_KEY=your_tavily_api_key  # Optional: For live web search scraping
 DATABASE_URL=sqlite:///./database/podcast_os.db
 ```
 
@@ -117,7 +119,7 @@ DATABASE_URL=sqlite:///./database/podcast_os.db
 
 PodcastOS features a **Dual-Mode** execution engine. 
 - **Demo Mode (Default):** If `GEMINI_API_KEY` is not present, all agents trigger realistic, highly-detailed mock responses. No API keys are required for offline testing.
-- **Live Mode:** Once the key is configured in Settings or `.env`, the system automatically shifts to real-time LLM parsing, live document extraction, and Tavily-driven search loops.
+- **Live Mode:** Configure a Gemini key to exercise live model-backed workflows. External search also depends on the provider configuration.
 
 ---
 
