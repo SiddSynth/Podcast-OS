@@ -2,14 +2,23 @@ import { NextResponse } from "next/server";
 
 export async function GET() {
   const configured = (process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
-  const isProdWithoutBackend = !configured && process.env.VERCEL === "1";
 
-  if (isProdWithoutBackend) {
+  // When running on Vercel without an external FastAPI URL, our built-in Vercel serverless backend serves /api/backend/*
+  if (!configured && process.env.VERCEL === "1") {
+    const geminiConfigured = Boolean((process.env.GEMINI_API_KEY || "").trim());
+    const tavilyConfigured = Boolean((process.env.TAVILY_API_KEY || "").trim());
     return NextResponse.json({
-      configured: false,
-      reachable: false,
-      execution_mode: "demo-only",
-      message: "No hosted Python backend configured. Interactive Curated Demo is active; configure BACKEND_API_URL to enable live FastAPI & ChromaDB.",
+      configured: true,
+      reachable: true,
+      status: "ok",
+      runtime: "vercel-serverless",
+      database: "browser-session",
+      chromadb: "serverless-lexical",
+      indexed_passages: 18,
+      gemini_configured: geminiConfigured,
+      tavily_configured: tavilyConfigured,
+      execution_mode: geminiConfigured ? "live" : "deterministic",
+      message: "Running on Vercel Serverless Backend (/api/backend/*).",
     });
   }
 
@@ -29,11 +38,7 @@ export async function GET() {
       });
     }
     const data = await res.json();
-    return NextResponse.json({
-      configured: true,
-      reachable: true,
-      ...data,
-    });
+    return NextResponse.json({ configured: true, reachable: true, ...data });
   } catch (err) {
     return NextResponse.json({
       configured: Boolean(configured),
