@@ -1,126 +1,124 @@
-# PodcastOS 🎙️
+# PodcastOS — The Cutting Room
 
-### The Production-Quality AI Operating System for Modern Podcast Teams
+**"Good conversations deserve a second life."**
 
-PodcastOS is a modular, high-fidelity AI-driven platform designed to automate guest research, question preparation, transcript search, viral clip detection, and sponsor outreach. Engineered for world-class media production houses and studios, it provides a streamlined internal OS experience for media executives, creators, and showrunners.
+PodcastOS is an episode-centric AI-assisted production workspace for podcast creators, YouTubers, and content teams. It moves an episode from guest research and interview planning to transcript cutting, conversation search, multi-format repurposing, and sponsor outreach—without fabricating transcripts, timestamps, or viral predictions.
 
-> [!NOTE]
-> **Production Notice:** PodcastOS is a universal operating system for podcast studios, creator networks, and media companies globally.
-
----
-
-## 🛠️ Tech Stack
-
-- **Frontend:** Next.js (App Router), React, Tailwind CSS (v4), Framer Motion, TypeScript
-- **Backend:** FastAPI, Python, Pydantic, SQLAlchemy
-- **AI / LLM Orchestration:** Google Gemini API, LangChain
-- **Vector Database:** ChromaDB
-- **SQL Database:** SQLite (Development) / PostgreSQL (Production)
-- **Authentication:** Clerk / Auth.js
+Made for curious creators, by SiddSynth.
 
 ---
 
-## 🏗️ System Architecture
+## Core Workspace Architecture
 
-```mermaid
-graph TD
-    User[Media Producer UI] -->|Next.js App Router| Frontend[Frontend on Port 3000]
-    Frontend -->|REST APIs| Backend[FastAPI Server on Port 8000]
-    
-    subgraph Agent Layer
-        Backend --> GResearcher[Guest Research Agent]
-        Backend --> PGPT[PodcastGPT Search Agent]
-        Backend --> SReplacer[Shorts Finder Agent]
-        Backend --> CRepurposer[Content Repurposer Agent]
-        Backend --> SOutreach[Sponsor Outreach Agent]
-    end
-
-    subgraph Tools Layer
-        GResearcher --> ToolsManager[Tools Manager]
-        ToolsManager -->|Web Search| TavilyTool[Tavily Search API]
-        ToolsManager -->|Scraping| ScraperTool[Web Scraper]
-        ToolsManager -->|File Extract| ReaderTool[Document Reader]
-    end
-
-    subgraph Data Store Layer
-        PGPT -->|Vector Retrieval| VectorStore[ChromaDB Store]
-        Backend -->|Persistent Data| RelationalDB[(SQLite / PostgreSQL)]
-    end
-```
+1. **Studio (`/`)** — Creator home answering *"What am I working on next?"* with active episode sessions, saved clip shortlists, recent guest research, and quick start flows (new guest, transcript import, YouTube URL, or one-click curated demo).
+2. **Prepare (`/prepare`, compatible with `/research`)** — The Interview Wall: gathers available public sources (Tavily when configured, Wikipedia API, and safe URL scraping), separates verified background from AI-suggested themes and discussion angles, and pairs a 50-question bank across 10 categories with a compact, reorderable, editable Interview Shortlist.
+3. **Cutting Room (`/cutting-room`, compatible with `/shorts` & `/rajgpt`)** — The signature 4-region workspace:
+   - **Left:** Candidate clip moments ranked by transparent heuristic editorial criteria (`Strong opening`, `Standalone clarity`, `Emotional intensity`, `Novelty`, `Discussion potential`, `Context required`), with manual rank override and shortlisting.
+   - **Center:** Embedded YouTube IFrame Player API with connected Play/Pause and timestamp seeking when a YouTube video ID is available, or a clearly labelled Transcript Storyboard preview when no video file is attached.
+   - **Right:** Synchronized transcript turns, ChromaDB conversation search (**PodcastGPT**), editable clip boundary trimming (`Recalculate`), editing/B-roll notes, and shortlist exports (Markdown, JSON, and valid `.srt` subtitles only when genuine timestamps exist).
+   - **Bottom:** Proportional interactive Episode Transcript Timeline for timed transcripts, or an ordered passage strip for untimed plain text.
+4. **Repurpose (`/repurpose`, compatible with `/content`)** — Transforms transcript passages or shortlisted clips into editable drafts across LinkedIn posts, social threads, newsletters, carousel outlines, and short captions using descriptive editorial styles (`Conversational`, `Analytical`, `Story-driven`, `Punchy`, `Educational`), keeping original transcript text separate from editorial drafts.
+5. **Partnerships (`/partnerships`, compatible with `/sponsors`)** — Distinguishes retrieved brand website facts from qualitative alignment hypotheses, computes transparent CPM/CTR math only when the creator supplies real audience metrics, and generates editable outreach drafts (never auto-sent).
+6. **Tools & System:**
+   - **Knowledge Base (`/kb`):** Session-isolated document upload (`.txt`, `.md`, `.srt`, `.vtt`, `.csv`, `.pdf`, `.docx`, 10 MB limit) indexed into ChromaDB.
+   - **Prompt Library (`/prompts`):** Task-organized, editable, bookmarkable prompt templates.
+   - **Analytics (`/analytics`):** Measured run counts, measured latencies, and provider token counts only when returned by live Gemini responses (`Unavailable` otherwise).
+   - **Settings (`/settings`):** Live health diagnostics and environment status.
 
 ---
 
-## ✨ Features (Phases Breakdown)
+## Execution Modes
 
-### Phase 1: MVP (Complete & Fully Functional)
-1. **Guest Research Agent:** Automates bio synthesis, career timelines, financial records, industry competitors, and drafts **50 categorized interview questions** (Icebreakers, Contrarian, Future, business, etc.).
-2. **PodcastGPT:** Semantic transcript query tool powered by ChromaDB. Search transcripts using natural queries (e.g., *"What did Nikhil Kamath say about option trading?"*) and get back exact quotes, timestamps, and confidence scores.
-3. **Viral Shorts Finder:** Analyzes transcripts or video contexts to identify high-retention hooks, predicted viral scores, vertical subtitles, and writes copywriting hooks for TikTok, YouTube Shorts, and Reels.
-4. **Knowledge Base:** Upload console supporting PDF, DOCX, TXT, CSV, and Markdown. Automatic extraction, chunking, and embedding.
-5. **Dashboard:** Unified command console featuring usage metrics, token parameters, estimated API cost trackers, and recent activity logs.
+Every workflow reports its mode explicitly:
+- **Live AI Analysis (`live`):** Powered by server-side `GEMINI_API_KEY` (via `google-genai`) and optional `TAVILY_API_KEY`.
+- **Local Deterministic (`deterministic`):** Local transcript parser, heuristic editorial scoring, ChromaDB vector retrieval, Wikipedia lookup, and extractive outlines without an LLM key.
+- **Curated Demo (`demo`):** One-click fictional demonstration episode (*Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms*) and fictional guest/sponsor demos so the workspace can be evaluated without API credentials.
 
-### Phase 2: Engagement & Partnerships (Fully Functional)
-1. **Content Repurposer:** Repurposes raw transcript segments into LinkedIn posts (with custom tone styles: Naval, Alex Hormozi, Raj Shamani, Justin Welsh), Twitter threads, carousels, and newsletters.
-2. **Sponsor Outreach:** Scrapes sponsor websites, maps consumer demographics, and writes personalized pitch emails, proposal outlines, and ROI briefs.
-3. **Prompt Library:** A repository of advanced prompt templates categorized for content strategy, marketing, and sales. Bookmark and favorite templates.
-
-### Phase 3: Advanced Automation (Roadmap)
-1. **AI Producer:** Lifecycle manager orchestrating pre-production briefs, scripting, and multi-channel publication scheduling.
-2. **Guest Comparison:** Cross-analyzes opinions, business methodologies, and philosophies of multiple guests.
-3. **AI Workflow Builder:** Drag-and-drop workflow visualizer.
+If a live request or YouTube transcript fetch fails, PodcastOS reports the error explicitly instead of silently substituting unrelated sample data.
 
 ---
 
-## ⚙️ Installation & Setup
+## Tech Stack
+
+- **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Lucide Icons
+- **Backend:** FastAPI, Python 3.11+, SQLAlchemy, SQLite (or configurable `DATABASE_URL`)
+- **AI & Retrieval:** Google GenAI SDK (`google-genai`), ChromaDB persistent vector store, `youtube-transcript-api`
+- **Document & Web Tools:** `pypdf`, `python-docx`, `beautifulsoup4`, SSRF-guarded URL validation
+
+---
+
+## Local Setup
 
 ### Prerequisites
-- Node.js (v20+ or v24+)
-- Python (3.10+)
-- npm
+- Node.js 20+ (tested on Node 24)
+- Python 3.11+ (tested on Python 3.13)
 
-### 1. Backend Setup
-Navigate to the `backend/` directory:
+### 1. Backend
 ```bash
-# Set up Python virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: .\venv\Scripts\activate
-
-# Install requirements
-pip install -r requirements.txt
-
-# Start local server
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+cd Podcast-OS
+cp backend/.env.example backend/.env
+python -m pip install -r backend/requirements.txt
+uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
 ```
-*Note: The SQLite database initializes and pre-seeds itself on startup.*
 
-### 2. Frontend Setup
-Navigate to the `frontend/` directory:
+### 2. Frontend
 ```bash
-# Install dependencies
+cd Podcast-OS/frontend
+cp .env.example .env.local
 npm install
-
-# Start Next.js dev server
 npm run dev
 ```
 
-### 3. Environment Variables
-Create a `.env` file in the `backend/` directory:
-```env
-GEMINI_API_KEY=your_gemini_api_key  # Optional: Defaults to high-fidelity mock Demo Mode
-TAVILY_API_KEY=your_tavily_api_key  # Optional: For live web search scraping
-DATABASE_URL=sqlite:///./database/podcast_os.db
-```
+Open `http://127.0.0.1:3000`. All frontend requests route through the server-side Next.js proxy `/api/backend/*` to `BACKEND_API_URL` (`http://127.0.0.1:8000` by default in development).
 
 ---
 
-## 🔒 Demo Mode & Live Mode
+## Deployment Guide
 
-PodcastOS features a **Dual-Mode** execution engine. 
-- **Demo Mode (Default):** If `GEMINI_API_KEY` is not present, all agents trigger realistic, highly-detailed mock responses. No API keys are required for offline testing.
-- **Live Mode:** Once the key is configured in Settings or `.env`, the system automatically shifts to real-time LLM parsing, live document extraction, and Tavily-driven search loops.
+Vercel serverless functions are designed for the Next.js frontend and cannot reliably host persistent Python ChromaDB + SQLite volumes. Deploy as two connected services:
+
+1. **Python Backend (Render / Railway / Fly.io / Docker):**
+   - Build from `backend/Dockerfile` or run `uvicorn backend.app.main:app --host 0.0.0.0 --port 8000` from repo root.
+   - Attach persistent disk storage mounted for `./database` and `./chroma`.
+   - Set environment variables:
+     - `APP_ENV=production`
+     - `ALLOWED_ORIGINS=https://your-vercel-app.vercel.app`
+     - `GEMINI_API_KEY=...` (optional, server-side only)
+     - `TAVILY_API_KEY=...` (optional, server-side only)
+     - `ALLOW_RUNTIME_SETTINGS_WRITE=false`
+2. **Next.js Frontend (Vercel):**
+   - Root directory: `frontend`
+   - Set server-side environment variable `BACKEND_API_URL=https://your-fastapi-service.onrender.com` (do **not** put `GEMINI_API_KEY` or `TAVILY_API_KEY` on Vercel).
+   - If `BACKEND_API_URL` is unset on Vercel, `/api/health` cleanly reports demo-only mode and the client-side **Curated Demo** remains interactive.
 
 ---
 
-## 📄 License
+## Verification & Tests
 
-Distributed under the MIT License. See `LICENSE` for more information.
+- **Backend API & Security Tests:**
+  ```bash
+  python -m pytest tests/test_backend_api.py -v
+  ```
+- **Frontend Production Build:**
+  ```bash
+  cd frontend && npm run build
+  ```
+- **End-to-End Browser Verification (requires backend + frontend running):**
+  ```bash
+  node tests/verify_suite.js
+  ```
+
+---
+
+## Known Technical Limitations
+
+- **No In-Browser Video/Audio Rendering:** PodcastOS exports verified cut timestamps, editing notes, JSON packages, and `.srt` files for external editors (Premiere Pro, DaVinci Resolve, CapCut); it does not render or cut media files directly.
+- **YouTube Caption Dependency:** YouTube analysis requires accessible caption tracks on the video. Videos with disabled captions or region/bot blocks cannot be analyzed for spoken timestamps; creators can paste a transcript or run clearly labelled metadata topic brainstorming instead.
+- **Heuristic & Similarity Limits:** Clip scores are deterministic structural heuristics, not view/retention forecasts. ChromaDB similarity scores measure vector proximity, not factual accuracy.
+- **Session Isolation Without Accounts:** User accounts are not enforced; uploaded Knowledge Base documents and episode sessions are scoped by browser `X-Session-Id` header.
+
+---
+
+## License
+
+MIT License

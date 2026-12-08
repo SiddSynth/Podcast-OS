@@ -5,7 +5,8 @@ from backend.app.database import get_db
 from backend.app import models, schemas
 from backend.app.agents.repurposer import ContentRepurposerAgent
 
-router = APIRouter(prefix="/content", tags=["Content Repurposer"])
+router = APIRouter(prefix="/content", tags=["Repurpose"])
+
 
 @router.post("/repurpose")
 def repurpose_content(payload: schemas.ContentRepurposerInput, db: Session = Depends(get_db)):
@@ -15,21 +16,25 @@ def repurpose_content(payload: schemas.ContentRepurposerInput, db: Session = Dep
         repurposed_data = agent.run(
             transcript_text=payload.transcript_text,
             tone=payload.tone,
-            cta=payload.cta
+            cta=payload.cta,
+            source_episode=payload.source_episode,
+            use_demo=payload.use_demo,
         )
-        
-        # Log Analytics
-        latency = (time.time() - start_time) * 1000
-        analytics = models.AnalyticsEntry(
-            module_name="Content Repurposer",
-            action="Repurpose Content",
-            latency_ms=latency,
-            token_count=1200 if agent.is_mock else 6000,
-            api_cost=0.0 if agent.is_mock else 0.009
+        latency = round((time.time() - start_time) * 1000, 2)
+        db.add(
+            models.AnalyticsEntry(
+                module_name="Repurpose",
+                action="Generate Editorial Drafts",
+                execution_mode=repurposed_data.get("execution_mode", "deterministic"),
+                latency_ms=latency,
+                token_count=agent.last_token_count,
+                api_cost=None,
+                meta_data={"style": payload.tone},
+            )
         )
-        db.add(analytics)
         db.commit()
-        
         return repurposed_data
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Repurposing failed: {exc}")

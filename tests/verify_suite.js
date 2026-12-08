@@ -1,10 +1,10 @@
-const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
+const { chromium } = require(path.resolve(__dirname, '../frontend/node_modules/playwright'));
 
 async function runVerification() {
-  console.log("🚀 Starting PodcastOS Classy Studio Playwright Verification Suite...");
-  
+  console.log("Starting PodcastOS — The Cutting Room Playwright Verification...");
+
   const screenshotsDir = path.join(__dirname, 'screenshots');
   if (!fs.existsSync(screenshotsDir)) {
     fs.mkdirSync(screenshotsDir, { recursive: true });
@@ -13,142 +13,105 @@ async function runVerification() {
   const browser = await chromium.launch({
     headless: true,
     channel: 'msedge',
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu']
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
   });
-  
+
   const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 }
+    viewport: { width: 1440, height: 900 },
   });
   const page = await context.newPage();
+  const consoleErrors = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => consoleErrors.push(err.message));
 
   const results = [];
 
   try {
-    // 1. Dashboard
-    console.log("Testing 1/10: Dashboard (http://localhost:3000/)...");
-    await page.goto('http://localhost:3000/', { waitUntil: 'load', timeout: 20000 });
-    const title = await page.title();
-    console.log(`- Page title: "${title}"`);
-    
-    // Screenshot 1A: Top Hero Command Center & KPI cards
-    await page.waitForTimeout(1000);
-    const heroShot = path.join(screenshotsDir, '1_dashboard_hero.png');
-    await page.screenshot({ path: heroShot });
-    console.log("- Dashboard hero screenshot captured.");
+    // 1. Studio Home
+    await page.goto('http://127.0.0.1:3000/', { waitUntil: 'networkidle', timeout: 25000 });
+    await page.waitForSelector('text=What are you cutting next?', { timeout: 10000 });
+    const homeShot = path.join(screenshotsDir, '01_studio_home.png');
+    await page.screenshot({ path: homeShot, fullPage: true });
+    results.push({ screen: 'Studio Home', status: 'PASS', screenshot: homeShot });
 
-    // Toggle audio player
-    const playBtn = page.locator('button:has-text("Preview Master Track Audio")');
-    if (await playBtn.isVisible()) {
-      await playBtn.click();
-      console.log("- Audio Master Track play button toggled.");
+    // 2. One-Click Curated Demo -> Cutting Room
+    await page.click('button:has-text("Open Curated Demo")');
+    await page.waitForSelector('text=The Cutting Room', { timeout: 15000 });
+    await page.waitForSelector('text=Episode Transcript Timeline', { timeout: 15000 });
+    await page.waitForTimeout(500);
+    const cuttingRoomShot = path.join(screenshotsDir, '02_cutting_room_demo.png');
+    await page.screenshot({ path: cuttingRoomShot, fullPage: true });
+    results.push({ screen: 'Cutting Room (Demo Timeline)', status: 'PASS', screenshot: cuttingRoomShot });
+
+    // 3. Test Conversation Search inside Cutting Room
+    await page.click('button[role="tab"]:has-text("Transcript & Search")');
+    await page.fill('input[placeholder="Search exact quotes or topics..."]', 'drywall reflections');
+    await page.click('button:has-text("Find")');
+    await page.waitForSelector('text=Closest retrieved passage', { timeout: 10000 });
+    const searchShot = path.join(screenshotsDir, '03_cutting_room_search.png');
+    await page.screenshot({ path: searchShot });
+    results.push({ screen: 'Cutting Room Search', status: 'PASS', screenshot: searchShot });
+
+    // 4. Shortlist & Export Tab
+    await page.click('button:has-text("Add to Shortlist")');
+    await page.click('button[role="tab"]:has-text("Shortlist (")');
+    await page.waitForSelector('text=Download .SRT', { timeout: 5000 });
+    results.push({ screen: 'Shortlist & SRT Export', status: 'PASS' });
+
+    // 5. Prepare: The Interview Wall
+    await page.goto('http://127.0.0.1:3000/prepare', { waitUntil: 'networkidle', timeout: 20000 });
+    await page.click('button:has-text("Load Fictional Demo Guest")');
+    await page.waitForSelector('text=Factual Research & Sources', { timeout: 10000 });
+    await page.waitForSelector('text=Interview Shortlist', { timeout: 10000 });
+    await page.waitForTimeout(400);
+    const prepareShot = path.join(screenshotsDir, '04_prepare_interview_wall.png');
+    await page.screenshot({ path: prepareShot, fullPage: true });
+    results.push({ screen: 'Prepare (Interview Wall)', status: 'PASS', screenshot: prepareShot });
+
+    // 6. Repurpose
+    await page.goto('http://127.0.0.1:3000/repurpose', { waitUntil: 'networkidle', timeout: 20000 });
+    await page.click('button:has-text("Load Demo Passage")');
+    await page.waitForSelector('text=Original Transcript Source', { timeout: 10000 });
+    await page.waitForTimeout(400);
+    const repurposeShot = path.join(screenshotsDir, '05_repurpose.png');
+    await page.screenshot({ path: repurposeShot, fullPage: true });
+    results.push({ screen: 'Repurpose', status: 'PASS', screenshot: repurposeShot });
+
+    // 7. Partnerships
+    await page.goto('http://127.0.0.1:3000/partnerships', { waitUntil: 'networkidle', timeout: 20000 });
+    await page.click('button:has-text("Load Fictional Demo Sponsor")');
+    await page.waitForSelector('text=Brand Facts vs Suggestions', { timeout: 10000 });
+    const partnershipsShot = path.join(screenshotsDir, '06_partnerships.png');
+    await page.screenshot({ path: partnershipsShot, fullPage: true });
+    results.push({ screen: 'Partnerships', status: 'PASS', screenshot: partnershipsShot });
+
+    // 8. Supporting Tools: KB, Prompts, Analytics, Settings
+    for (const tool of [
+      { route: '/kb', selector: 'text=Supported formats:' },
+      { route: '/prompts', selector: 'text=Prompt Library' },
+      { route: '/analytics', selector: 'text=Provider Token Usage' },
+      { route: '/settings', selector: 'text=Service Health' },
+    ]) {
+      await page.goto(`http://127.0.0.1:3000${tool.route}`, { waitUntil: 'networkidle', timeout: 20000 });
+      await page.waitForSelector(tool.selector, { timeout: 10000 });
+      results.push({ screen: tool.route, status: 'PASS' });
     }
-    await page.waitForTimeout(1000);
-    const dashShot = path.join(screenshotsDir, '1_dashboard_studio.png');
-    await page.screenshot({ path: dashShot });
-    results.push({ page: "Dashboard", status: "PASS", screenshot: dashShot });
 
-    // 2. Guest Research
-    console.log("Testing 2/10: Guest Research (/research)...");
-    await page.goto('http://localhost:3000/research', { waitUntil: 'load', timeout: 20000 });
-    await page.click('button:has-text("Nikhil Kamath")');
-    await page.click('button:has-text("Generate Research Dossier")');
-    await page.waitForSelector('text=50 Categorized Questions', { timeout: 15000 });
-    console.log("- 50 Questions Dossier generated.");
-    
-    await page.click('button:has-text("50 Categorized Questions")');
-    await page.waitForTimeout(1000);
-    const researchShot = path.join(screenshotsDir, '2_research_studio.png');
-    await page.screenshot({ path: researchShot, fullPage: true });
-    results.push({ page: "Guest Research", status: "PASS", screenshot: researchShot });
+    // 9. Mobile Viewport (390x844) Check
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('http://127.0.0.1:3000/cutting-room', { waitUntil: 'networkidle', timeout: 20000 });
+    await page.click('button:has-text("Load Curated Demo")');
+    await page.waitForSelector('text=Episode Transcript Timeline', { timeout: 10000 });
+    await page.waitForTimeout(400);
+    const mobileShot = path.join(screenshotsDir, '07_mobile_cutting_room.png');
+    await page.screenshot({ path: mobileShot, fullPage: true });
+    results.push({ screen: 'Mobile Cutting Room (390px)', status: 'PASS', screenshot: mobileShot });
 
-    // 3. PodcastGPT Chat
-    console.log("Testing 3/10: PodcastGPT Intelligence (/rajgpt)...");
-    await page.goto('http://localhost:3000/rajgpt', { waitUntil: 'load', timeout: 20000 });
-    await page.click('button:has-text("Why does Nikhil Kamath rent instead of buying a house?")');
-    await page.waitForSelector('text=Confidence Score:', { timeout: 15000 });
-    console.log("- Vector citation and answer received.");
-    await page.waitForTimeout(1000);
-    const gptShot = path.join(screenshotsDir, '3_podcastgpt_studio.png');
-    await page.screenshot({ path: gptShot, fullPage: true });
-    results.push({ page: "PodcastGPT", status: "PASS", screenshot: gptShot });
-
-    // 4. Viral Shorts Finder
-    console.log("Testing 4/10: Viral Shorts Finder (/shorts)...");
-    await page.goto('http://localhost:3000/shorts', { waitUntil: 'load', timeout: 20000 });
-    await page.click('button:has-text("Extract Viral Shorts")');
-    await page.waitForSelector('text=9:16 VERTICAL', { timeout: 15000 });
-    console.log("- 9:16 phone mockup and viral clips rendered.");
-    await page.waitForTimeout(1000);
-    const shortsShot = path.join(screenshotsDir, '4_shorts_studio.png');
-    await page.screenshot({ path: shortsShot, fullPage: true });
-    results.push({ page: "Viral Shorts", status: "PASS", screenshot: shortsShot });
-
-    // 5. Content Repurposer
-    console.log("Testing 5/10: Content Repurposer (/content)...");
-    await page.goto('http://localhost:3000/content', { waitUntil: 'load', timeout: 20000 });
-    await page.click('button:has-text("Generate 6 Content Formats")');
-    await page.waitForSelector('text=LinkedIn 5-Slide Carousel', { timeout: 15000 });
-    await page.click('button:has-text("LinkedIn 5-Slide Carousel")');
-    await page.waitForTimeout(1000);
-    const contentShot = path.join(screenshotsDir, '5_content_studio.png');
-    await page.screenshot({ path: contentShot, fullPage: true });
-    results.push({ page: "Content Repurposer", status: "PASS", screenshot: contentShot });
-
-    // 6. Sponsor Outreach
-    console.log("Testing 6/10: Sponsor Outreach (/sponsors)...");
-    await page.goto('http://localhost:3000/sponsors', { waitUntil: 'load', timeout: 20000 });
-    await page.click('button:has-text("Generate Sponsorship Package")');
-    await page.waitForSelector('text=Tiered Rate Card', { timeout: 15000 });
-    await page.click('button:has-text("Tiered Rate Card ($)")');
-    await page.waitForTimeout(1000);
-    const sponsorsShot = path.join(screenshotsDir, '6_sponsors_studio.png');
-    await page.screenshot({ path: sponsorsShot, fullPage: true });
-    results.push({ page: "Sponsor Outreach", status: "PASS", screenshot: sponsorsShot });
-
-    // 7. Knowledge Base
-    console.log("Testing 7/10: Knowledge Base (/kb)...");
-    await page.goto('http://localhost:3000/kb', { waitUntil: 'load', timeout: 20000 });
-    await page.waitForSelector('text=Read Transcript →', { timeout: 15000 });
-    await page.click('text=Read Transcript →');
-    await page.waitForTimeout(1000);
-    const kbShot = path.join(screenshotsDir, '7_kb_studio.png');
-    await page.screenshot({ path: kbShot, fullPage: true });
-    results.push({ page: "Knowledge Base", status: "PASS", screenshot: kbShot });
-
-    // 8. Prompt Library
-    console.log("Testing 8/10: AI Prompt Library (/prompts)...");
-    await page.goto('http://localhost:3000/prompts', { waitUntil: 'load', timeout: 20000 });
-    await page.click('button:has-text("Podcast")');
-    await page.waitForTimeout(1000);
-    const promptsShot = path.join(screenshotsDir, '8_prompts_studio.png');
-    await page.screenshot({ path: promptsShot, fullPage: true });
-    results.push({ page: "Prompt Library", status: "PASS", screenshot: promptsShot });
-
-    // 9. Analytics
-    console.log("Testing 9/10: Studio Analytics (/analytics)...");
-    await page.goto('http://localhost:3000/analytics', { waitUntil: 'load', timeout: 20000 });
-    await page.waitForSelector('text=Token Consumption', { timeout: 15000 });
-    await page.waitForTimeout(1000);
-    const analyticsShot = path.join(screenshotsDir, '9_analytics_studio.png');
-    await page.screenshot({ path: analyticsShot, fullPage: true });
-    results.push({ page: "Analytics", status: "PASS", screenshot: analyticsShot });
-
-    // 10. Settings & Health
-    console.log("Testing 10/10: Settings & Service Health (/settings)...");
-    await page.goto('http://localhost:3000/settings', { waitUntil: 'load', timeout: 20000 });
-    await page.waitForSelector('text=FastAPI Core Server', { timeout: 15000 });
-    await page.waitForTimeout(1000);
-    const settingsShot = path.join(screenshotsDir, '10_settings_studio.png');
-    await page.screenshot({ path: settingsShot, fullPage: true });
-    results.push({ page: "Settings", status: "PASS", screenshot: settingsShot });
-
-    console.log("\n=======================================================");
-    console.log("🎉 ALL 10 PLAYWRIGHT TEST SUITES VERIFIED AND PASSED!");
-    console.log("=======================================================");
-    console.log(JSON.stringify(results, null, 2));
-
+    console.log("VERIFICATION RESULTS:", JSON.stringify({ results, consoleErrors }, null, 2));
   } catch (err) {
-    console.error("Test failure:", err);
+    console.error("Verification failed:", err);
     process.exit(1);
   } finally {
     await browser.close();

@@ -5,30 +5,56 @@ from backend.app.database import get_db
 from backend.app import models, schemas
 from backend.app.agents.shorts_finder import ShortsFinderAgent
 
-router = APIRouter(prefix="/shorts", tags=["Shorts Finder"])
+router = APIRouter(prefix="/shorts", tags=["Cutting Room & Clips"])
+
 
 @router.post("/find")
-def find_viral_shorts(payload: schemas.ShortsFinderInput, db: Session = Depends(get_db)):
+def find_clips(payload: schemas.ShortsFinderInput, db: Session = Depends(get_db)):
     start_time = time.time()
     agent = ShortsFinderAgent()
     try:
-        shorts_data = agent.run(
+        result = agent.run(
             transcript_text=payload.transcript_text,
-            youtube_url=payload.youtube_url
+            youtube_url=payload.youtube_url,
+            episode_title=payload.episode_title,
+            use_demo=payload.use_demo,
         )
-        
-        # Log Analytics
-        latency = (time.time() - start_time) * 1000
-        analytics = models.AnalyticsEntry(
-            module_name="Shorts Finder",
-            action="Find Shorts",
-            latency_ms=latency,
-            token_count=1000 if agent.is_mock else 5000,
-            api_cost=0.0 if agent.is_mock else 0.008
+        latency = round((time.time() - start_time) * 1000, 2)
+        db.add(
+            models.AnalyticsEntry(
+                module_name="Cutting Room",
+                action="Analyze Transcript & Clips",
+                execution_mode=result.get("execution_mode", "deterministic"),
+                latency_ms=latency,
+                token_count=agent.last_token_count,
+                api_cost=None,
+                meta_data={
+                    "clip_count": len(result.get("clips", [])),
+                    "has_timestamps": result.get("has_timestamps", False),
+                },
+            )
         )
-        db.add(analytics)
         db.commit()
-        
-        return shorts_data
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        return result
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Clip analysis failed: {exc}")
+
+
+@router.post("/recalculate")
+def recalculate_clip_boundaries(payload: schemas.ShortsRecalculateInput):
+    agent = ShortsFinderAgent()
+    return agent.recalculate_clip(
+        transcript_text=payload.transcript_text,
+        start_sec=payload.start_sec,
+        end_sec=payload.end_sec,
+        custom_excerpt=payload.custom_excerpt,
+        clip_title=payload.clip_title,
+    )
+
+
+@router.post("/brainstorm-topics")
+def brainstorm_topics(payload: schemas.ShortsFinderInput):
+    if not payload.youtube_url:
+        raise HTTPException(status_code=400, detail="youtube_url is required for metadata topic brainstorming.")
+    agent = ShortsFinderAgent()
+    return agent.brainstorm_topics_from_metadata(payload.youtube_url)

@@ -6,51 +6,67 @@ from backend.app import models, schemas
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
+
 @router.get("", response_model=schemas.AnalyticsSummary)
-def get_analytics_dashboard_summary(db: Session = Depends(get_db)):
-    # 1. Total reports
+def get_analytics_summary(db: Session = Depends(get_db)):
+    total_episodes = db.query(models.Episode).count()
     total_research = db.query(models.ResearchReport).count()
-    # 2. Total question sets
-    total_questions = db.query(models.QuestionSet).count()
-    # 3. Total files in KB
-    total_documents = db.query(models.Document).count()
-    # 4. Total indexed transcripts (docs that have 'Transcript' in the name or similar)
-    total_indexed_podcasts = db.query(models.Document).filter(models.Document.name.like("%Transcript%")).count()
-    
-    # 5. Average latency, token usage, cost
-    avg_latency = db.query(func.avg(models.AnalyticsEntry.latency_ms)).scalar() or 0.0
-    total_tokens = db.query(func.sum(models.AnalyticsEntry.token_count)).scalar() or 0
-    total_cost = db.query(func.sum(models.AnalyticsEntry.api_cost)).scalar() or 0.0
-    
-    # 6. Most searched guests
-    # We query the Guest table or pull from research reports
-    guests = db.query(models.Guest.name, func.count(models.ResearchReport.id).label("cnt")) \
-        .join(models.ResearchReport, models.ResearchReport.guest_id == models.Guest.id) \
-        .group_by(models.Guest.name) \
-        .order_by(desc("cnt")) \
-        .limit(5).all()
-        
+    total_documents = db.query(models.Document).filter(models.Document.status == "processed").count()
+    total_chunks = db.query(func.sum(models.Document.chunk_count)).filter(models.Document.status == "processed").scalar() or 0
+
+    measured_runs = db.query(models.AnalyticsEntry).count()
+    avg_latency = db.query(func.avg(models.AnalyticsEntry.latency_ms)).filter(models.AnalyticsEntry.latency_ms.isnot(None)).scalar()
+
+    measured_token_sum = (
+        db.query(func.sum(models.AnalyticsEntry.token_count))
+        .filter(models.AnalyticsEntry.token_count.isnot(None))
+        .scalar()
+    )
+    has_measured_tokens = measured_token_sum is not None
+
+    # Execution mode breakdown
+    mode_rows = (
+        db.query(models.AnalyticsEntry.execution_mode, func.count(models.AnalyticsEntry.id))
+        .group_by(models.AnalyticsEntry.execution_mode)
+        .all()
+    )
+    mode_breakdown = {str(m or "deterministic"): int(cnt) for m, cnt in mode_rows}
+
+    guests = (
+        db.query(models.Guest.name, func.count(models.ResearchReport.id).label("cnt"))
+        .join(models.ResearchReport, models.ResearchReport.guest_id == models.Guest.id)
+        .group_by(models.Guest.name)
+        .order_by(desc("cnt"))
+        .limit(5)
+        .all()
+    )
     most_searched_guests = [{"name": g[0], "count": g[1]} for g in guests]
-        
-    # 7. Top queries (from semantic search logs in analytics metadata)
-    top_queries_db = db.query(models.AnalyticsEntry.meta_data) \
-        .filter(models.AnalyticsEntry.module_name == "PodcastGPT") \
-        .filter(models.AnalyticsEntry.action == "Semantic Chat") \
-        .limit(5).all()
-        
-    top_queries = []
-    for item in top_queries_db:
-        if item[0] and "query" in item[0]:
-            top_queries.append({"query": item[0]["query"], "count": 1})
-        
+
+    query_rows = (
+        db.query(models.AnalyticsEntry.meta_data)
+        .filter(models.AnalyticsEntry.action == "Semantic Transcript Query")
+        .order_by(models.AnalyticsEntry.timestamp.desc())
+        .limit(15)
+        .all()
+    )
+    query_counts = {}
+    for (meta,) in query_rows:
+        if meta and meta.get("query"):
+            q = meta["query"]
+            query_counts[q] = query_counts.get(q, 0) + 1
+    top_queries = [{"query": q, "count": c} for q, c in list(query_counts.items())[:5]]
+
     return schemas.AnalyticsSummary(
+        total_episodes=total_episodes,
         total_research=total_research,
-        total_questions=total_questions,
         total_documents=total_documents,
-        total_indexed_podcasts=total_indexed_podcasts,
-        token_usage=int(total_tokens),
-        estimated_api_cost=round(float(total_cost), 4),
-        avg_latency_ms=round(float(avg_latency), 2),
+        total_indexed_chunks=int(total_chunks),
+        measured_runs=measured_runs,
+        token_usage=int(measured_token_sum) if has_measured_tokens else None,
+        token_usage_measured=has_measured_tokens,
+        estimated_api_cost=None,  # Never fabricate billing figures without metered pricing
+        avg_latency_ms=round(float(avg_latency), 2) if avg_latency is not None else None,
         most_searched_guests=most_searched_guests,
-        top_queries=top_queries
+        top_queries=top_queries,
+        mode_breakdown=mode_breakdown,
     )
