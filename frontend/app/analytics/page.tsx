@@ -3,12 +3,23 @@
 import React, { useState, useEffect } from "react";
 import { apiFetch } from "@/lib/api";
 
+interface Analytics {
+  total_episodes: number | null;
+  measured_runs: number | null;
+  unavailable?: boolean;
+  avg_latency_ms: number | null;
+  token_usage: number | null;
+  token_usage_measured: boolean;
+  estimated_api_cost: number | null;
+  mode_breakdown: Record<string, number>;
+}
+
 export default function AnalyticsPage() {
-  const [data, setData] = useState<any | null>(null);
+  const [data, setData] = useState<Analytics | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<any>("/analytics")
+    apiFetch<Analytics>("/analytics")
       .then((res) => setData(res))
       .catch((err) => setErrorMsg(err instanceof Error ? err.message : "Backend telemetry unavailable."));
   }, []);
@@ -23,25 +34,26 @@ export default function AnalyticsPage() {
       </div>
 
       {errorMsg && (
-        <div className="p-4 rounded-2xl bg-[#FFF1EC] border border-[#FFD3C4] text-xs text-[#A83812]">
+        <div role="alert" className="p-4 rounded-2xl bg-[#FFF1EC] border border-[#FFD3C4] text-xs text-[#A83812]">
           {errorMsg}
         </div>
       )}
+      {!data && !errorMsg && <p role="status" className="text-sm text-[#686872]">Loading workspace analytics…</p>}
 
       {/* Measured Counters Strip */}
-      <section className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl overflow-hidden">
+      {data && <section className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl overflow-hidden">
         <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#E2E2E8]">
           <div className="p-5 space-y-1">
             <div className="text-xs text-[#686872]">Episode Sessions</div>
             <div className="font-heading text-2xl font-bold text-[#232326] tabular-nums">
-              {data ? data.total_episodes : "—"}
+              {data?.total_episodes ?? "—"}
             </div>
-            <div className="text-[11px] text-[#686872]">Measured from SQLite</div>
+            <div className="text-[11px] text-[#686872]">{data?.unavailable ? "Private installation only" : "Workspace database records"}</div>
           </div>
           <div className="p-5 space-y-1">
             <div className="text-xs text-[#686872]">Measured Pipeline Runs</div>
             <div className="font-heading text-2xl font-bold text-[#232326] tabular-nums">
-              {data ? data.measured_runs : "—"}
+              {data?.measured_runs ?? "—"}
             </div>
             <div className="text-[11px] text-[#686872]">
               Avg latency: {data?.avg_latency_ms !== null && data?.avg_latency_ms !== undefined ? `${data.avg_latency_ms} ms` : "Unavailable"}
@@ -64,15 +76,15 @@ export default function AnalyticsPage() {
             <div className="text-[11px] text-[#686872]">No billing telemetry attached</div>
           </div>
         </div>
-      </section>
+      </section>}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {data && <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <section className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-6 space-y-3">
           <h2 className="font-heading text-base font-bold text-[#232326] border-b border-[#E2E2E8] pb-2.5">
             Execution Mode Breakdown
           </h2>
-          {!data || Object.keys(data.mode_breakdown || {}).length === 0 ? (
-            <p className="text-xs text-[#686872] py-6">No workflow runs recorded yet.</p>
+          {Object.keys(data.mode_breakdown || {}).length === 0 ? (
+            <p className="text-xs text-[#686872] py-6">{data?.unavailable ? "Telemetry is unavailable in the fictional demo." : "No workflow runs recorded yet."}</p>
           ) : (
             <ul className="space-y-2 text-xs">
               {Object.entries(data.mode_breakdown).map(([mode, count]) => (
@@ -85,24 +97,7 @@ export default function AnalyticsPage() {
           )}
         </section>
 
-        <section className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-6 space-y-3">
-          <h2 className="font-heading text-base font-bold text-[#232326] border-b border-[#E2E2E8] pb-2.5">
-            Recent Transcript Queries
-          </h2>
-          {!data || (data.top_queries || []).length === 0 ? (
-            <p className="text-xs text-[#686872] py-6">No conversation search queries recorded yet.</p>
-          ) : (
-            <ul className="space-y-2 text-xs">
-              {data.top_queries.map((q: any, i: number) => (
-                <li key={i} className="flex items-center justify-between p-3 rounded-xl bg-[#F4F4F6] gap-2">
-                  <span className="text-[#232326] truncate">&ldquo;{q.query}&rdquo;</span>
-                  <span className="font-mono text-[#686872] shrink-0">{q.count}×</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
+      </div>}
     </div>
   );
 }

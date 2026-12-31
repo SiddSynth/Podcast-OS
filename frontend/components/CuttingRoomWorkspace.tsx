@@ -9,24 +9,54 @@ import {
   Bookmark,
   BookmarkCheck,
   Search,
-  Copy,
-  Check,
   Download,
   AlertCircle,
   ArrowUp,
   Repeat2,
-  Scissors,
+  Plus,
+  PanelLeft,
+  ChevronDown,
   SlidersHorizontal,
   FileText,
 } from "lucide-react";
 import { useEpisode } from "@/lib/episodeContext";
 import { apiFetch } from "@/lib/api";
-import { ClipCandidate, TranscriptSegment, CURATED_DEMO_EPISODE } from "@/lib/curatedDemo";
-import { ModeBadge } from "./ModeBadge";
+import { ClipCandidate, TranscriptSegment, sameClipSelection } from "@/lib/curatedDemo";
+import { LocalAudioPreview } from "./LocalAudioPreview";
+import { handleTabKeys, TabPanels, tabProps } from "@/lib/tabKeyboard";
+
+interface YouTubePlayer {
+  destroy(): void;
+  getCurrentTime(): number;
+  seekTo(seconds: number, allowSeekAhead: boolean): void;
+  pauseVideo(): void;
+  playVideo(): void;
+}
+
+interface MetadataTopics {
+  warning?: string;
+  topics: string[];
+}
+
+interface SourceHit {
+  quote: string;
+  episode: string;
+  episode_id?: number | string;
+  document_id?: number;
+  cue_id?: string;
+  timestamp?: string | null;
+}
+
+interface SearchResult {
+  execution_mode: string;
+  similarity_score?: number;
+  answer: string;
+  related_chunks: SourceHit[];
+}
 
 declare global {
   interface Window {
-    YT?: any;
+    YT?: { Player: new (element: HTMLElement, options: object) => YouTubePlayer };
     onYouTubeIframeAPIReady?: () => void;
   }
 }
@@ -41,21 +71,61 @@ function formatClock(sec?: number | null): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+function describeCut(clip: ClipCandidate): string {
+  if (!clip.timestamp_start) return "Untimed passage";
+  const start = formatCueClock(clip.start_sec, clip.timestamp_start);
+  if (!clip.timestamp_end) return start + " (start only)";
+  const end = clip.editorial_assessment?.timing_verified ? "" : " (estimated end)";
+  return start + " → " + formatCueClock(clip.end_sec, clip.timestamp_end) + end;
+}
+
+function formatCueClock(seconds?: number | null, fallback?: string | null): string {
+  if (seconds == null || !Number.isFinite(seconds)) return fallback || "Untimed";
+  const millis = Math.max(0, Math.round(seconds * 1000));
+  const fraction = millis % 1000;
+  return formatClock(millis / 1000) + (fraction ? "." + String(fraction).padStart(3, "0") : "");
+}
+
+function placeTimelineCues(cues: TranscriptSegment[]) {
+  const ends: number[] = [];
+  const placements: { cue: TranscriptSegment; index: number; lane: number }[] = [];
+  cues.forEach((cue, index) => {
+    if (cue.start_sec == null) return;
+    const start = cue.start_sec;
+    let lane = ends.findIndex((end) => end <= start);
+    if (lane < 0) lane = ends.length;
+    ends[lane] = cue.end_sec ?? start;
+    placements.push({ cue, index, lane });
+  });
+  return { placements, lanes: ends.length };
+}
+
 export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defaultInspectorTab?: "transcript" | "package" | "shortlist" }) {
+  const { activeEpisode } = useEpisode();
+  return <CuttingRoomEditor key={activeEpisode?.id ?? "empty"} defaultInspectorTab={defaultInspectorTab} />;
+}
+
+function CuttingRoomEditor({ defaultInspectorTab }: { defaultInspectorTab: "transcript" | "package" | "shortlist" }) {
   const router = useRouter();
   const {
     activeEpisode,
-    setActiveEpisode,
+    episodes,
+    health,
     loadCuratedDemo,
     createEpisodeSession,
+    selectEpisodeById,
     toggleShortlistClip,
     setRepurposeSourceText,
     jumpTarget,
     setJumpTarget,
   } = useEpisode();
 
+  const privateMode = health.runtime === "private" && health.reachable;
+  const [shortlistBusy, setShortlistBusy] = useState(false);
+  const [shortlistNotice, setShortlistNotice] = useState("");
+  const shortlistTabRef = useRef<HTMLButtonElement>(null);
   const [inputMode, setInputMode] = useState<"transcript" | "youtube">("transcript");
-  const [showIntakeForm, setShowIntakeForm] = useState(false);
+  const [showIntakeForm, setShowIntakeForm] = useState<boolean | null>(null);
   const [titleInput, setTitleInput] = useState("");
   const [transcriptInput, setTranscriptInput] = useState("");
   const [youtubeInput, setYoutubeInput] = useState("");
@@ -68,21 +138,26 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
     youtube_url?: string;
     error?: string;
   } | null>(null);
-  const [metadataTopics, setMetadataTopics] = useState<any | null>(null);
+  const [metadataTopics, setMetadataTopics] = useState<MetadataTopics | null>(null);
+  const [brainstorming, setBrainstorming] = useState(false);
 
   const [clips, setClips] = useState<ClipCandidate[]>([]);
   const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [hasTimestamps, setHasTimestamps] = useState(false);
-  const [durationSec, setDurationSec] = useState<number>(0);
   const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null);
   const [youtubeUrl, setYoutubeUrl] = useState<string | null>(null);
-  const [executionMode, setExecutionMode] = useState<string>("deterministic");
-  const [modeNotice, setModeNotice] = useState<string>("");
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [showInspector, setShowInspector] = useState(false);
+  const [audioSeek, setAudioSeek] = useState<{ seconds: number }>();
+  const inspectorRef = useRef<HTMLElement>(null);
+  const mobileClipRef = useRef<HTMLButtonElement>(null);
+  const libraryToggleRef = useRef<HTMLButtonElement>(null);
+  const libraryCloseRef = useRef<HTMLButtonElement>(null);
+  const cueRefs = useRef(new Map<number, HTMLButtonElement>());
 
   const [selectedClipIdx, setSelectedClipIdx] = useState<number>(0);
   const [activeSegmentIdx, setActiveSegmentIdx] = useState<number>(0);
-  const [inspectorTab, setInspectorTab] = useState<"transcript" | "package" | "shortlist">(defaultInspectorTab);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<"package" | "shortlist">(defaultInspectorTab === "shortlist" ? "shortlist" : "package");
 
   // Boundary adjustment state
   const [trimStart, setTrimStart] = useState<string>("");
@@ -90,129 +165,148 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
   const [recalculating, setRecalculating] = useState(false);
 
   // Conversation Search (PodcastGPT) state inside Cutting Room
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchScope, setSearchScope] = useState<"episode" | "all">("all");
   const [searching, setSearching] = useState(false);
-  const [searchResult, setSearchResult] = useState<any | null>(null);
+  const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
 
   // Real YouTube Player state
-  const ytPlayerRef = useRef<any>(null);
+  const ytPlayerRef = useRef<YouTubePlayer | null>(null);
   const ytContainerRef = useRef<HTMLDivElement>(null);
+  const [ytOpen, setYtOpen] = useState(false);
+  const [ytReady, setYtReady] = useState(false);
+  const [ytError, setYtError] = useState("");
   const [ytPlaying, setYtPlaying] = useState(false);
   const [ytCurrentTime, setYtCurrentTime] = useState(0);
 
-  // Sync workspace state whenever activeEpisode changes
+  const sourceIdentity = useRef<{ id: string | number; text?: string | null } | null>(null);
+  // Refresh the editor when the source changes. Saving a shortlist preserves the current cut.
   useEffect(() => {
-    if (!activeEpisode) return;
+    if (!activeEpisode) {
+      sourceIdentity.current = null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Clear the editable workspace after the selected source is removed.
+      setClips([]);
+      setSegments([]);
+      setHasTimestamps(false);
+      setYoutubeVideoId(null);
+      setYoutubeUrl(null);
+      return;
+    }
+    if (sourceIdentity.current?.id === activeEpisode.id && sourceIdentity.current.text === activeEpisode.raw_transcript) return;
+    sourceIdentity.current = { id: activeEpisode.id, text: activeEpisode.raw_transcript };
     setClips(activeEpisode.clips_json || []);
     const segs = activeEpisode.segments_json || [];
     setSegments(segs);
     setHasTimestamps(Boolean(activeEpisode.has_timestamps));
-    const maxEnd = segs.reduce((acc, s) => Math.max(acc, Number(s.end_sec || s.start_sec || 0)), 0);
-    setDurationSec(maxEnd || 300);
     setYoutubeVideoId(activeEpisode.youtube_video_id || null);
     setYoutubeUrl(activeEpisode.youtube_url || null);
-    setExecutionMode(activeEpisode.is_sample ? "demo" : activeEpisode.execution_mode || "deterministic");
-    setModeNotice(
-      activeEpisode.is_sample
-        ? "Curated Demo Episode loaded (Ep. 014 — Maya Nair). All timestamps and excerpts are grounded in the sample transcript."
-        : ""
-    );
     setSelectedClipIdx(0);
-    setActiveSegmentIdx(0);
+    setActiveSegmentIdx(activeEpisode.clips_json?.[0]?.start_segment_idx ?? 0);
     setYtUnavailableInfo(null);
     setMetadataTopics(null);
   }, [activeEpisode]);
 
   // Handle jump target from external search or Studio
   useEffect(() => {
-    if (!jumpTarget || segments.length === 0) return;
-    if (jumpTarget.timestampSec !== null && jumpTarget.timestampSec !== undefined) {
-      const idx = segments.findIndex(
-        (s) => s.start_sec !== null && s.start_sec !== undefined && Math.abs(s.start_sec - jumpTarget.timestampSec!) < 20
-      );
-      if (idx >= 0) {
-        setActiveSegmentIdx(idx);
-        setInspectorTab("transcript");
-        seekYouTubeTo(segments[idx].start_sec || 0);
-      }
-    } else if (jumpTarget.quote) {
-      const probe = jumpTarget.quote.slice(0, 40).toLowerCase();
-      const idx = segments.findIndex((s) => s.text.toLowerCase().includes(probe));
-      if (idx >= 0) {
-        setActiveSegmentIdx(idx);
-        setInspectorTab("transcript");
-      }
+    const current = activeEpisode?.segments_json;
+    if (!jumpTarget || !current?.length) return;
+    if (jumpTarget.episodeId && jumpTarget.episodeId !== activeEpisode?.id) return;
+    const index = current.findIndex((cue) => {
+      if (jumpTarget.cueId) return cue.cue_id === jumpTarget.cueId;
+      if (jumpTarget.timestampSec != null) return cue.start_sec === jumpTarget.timestampSec;
+      return Boolean(jumpTarget.quote && cue.text.toLowerCase().includes(jumpTarget.quote.slice(0, 40).toLowerCase()));
+    });
+    if (index >= 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Consume the pending jump against the newly selected episode.
+      setActiveSegmentIdx(index);
+      requestAnimationFrame(() => cueRefs.current.get(index)?.scrollIntoView({ block: "nearest" }));
+      if (current[index].start_sec != null) ytPlayerRef.current?.seekTo(current[index].start_sec, true);
     }
     setJumpTarget(null);
-  }, [jumpTarget, segments, setJumpTarget]);
+  }, [jumpTarget, activeEpisode, setJumpTarget]);
 
   const selectedClip = clips[selectedClipIdx] || null;
 
   useEffect(() => {
     if (selectedClip && hasTimestamps) {
-      setTrimStart(selectedClip.start_sec !== null && selectedClip.start_sec !== undefined ? String(Math.round(selectedClip.start_sec)) : "");
-      setTrimEnd(selectedClip.end_sec !== null && selectedClip.end_sec !== undefined ? String(Math.round(selectedClip.end_sec)) : "");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Load editable bounds when the selected clip changes.
+      setTrimStart(selectedClip.start_sec !== null && selectedClip.start_sec !== undefined ? String(selectedClip.start_sec) : "");
+      setTrimEnd(selectedClip.end_sec !== null && selectedClip.end_sec !== undefined ? String(selectedClip.end_sec) : "");
     }
   }, [selectedClip, hasTimestamps]);
 
-  // Initialize real YouTube IFrame API when youtubeVideoId is present
+  // The storyboard stays local until the operator explicitly opens the embed.
   useEffect(() => {
-    if (!youtubeVideoId) {
-      if (ytPlayerRef.current && ytPlayerRef.current.destroy) {
-        try {
-          ytPlayerRef.current.destroy();
-        } catch {}
-        ytPlayerRef.current = null;
-      }
-      return;
-    }
+    const host = ytContainerRef.current;
+    if (!ytOpen || !youtubeVideoId || !host) return;
+    let disposed = false;
+    const previousReady = window.onYouTubeIframeAPIReady;
+    const src = "https://www.youtube.com/iframe_api";
+    let script = document.querySelector<HTMLScriptElement>('script[src="' + src + '"]');
+    const slot = document.createElement("div");
+    host.append(slot);
 
-    let timer: ReturnType<typeof setInterval> | null = null;
-
-    const initPlayer = () => {
-      if (!ytContainerRef.current || !window.YT || !window.YT.Player) return;
-      if (ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
-        ytPlayerRef.current.loadVideoById(youtubeVideoId);
-        return;
-      }
-      ytPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
-        videoId: youtubeVideoId,
-        playerVars: { modestbranding: 1, rel: 0 },
-        events: {
-          onStateChange: (event: any) => {
-            // 1 = PLAYING, 2 = PAUSED
-            setYtPlaying(event.data === 1);
+    const failed = () => {
+      if (disposed) return;
+      setYtReady(false);
+      setYtError("The embedded video is unavailable. Open the source video or keep using the storyboard.");
+      setYtOpen(false);
+      if (!window.YT?.Player) script?.remove();
+    };
+    const watchdog = setTimeout(failed, 10000);
+    const initialize = () => {
+      if (disposed || !window.YT?.Player || ytPlayerRef.current) return;
+      try {
+        ytPlayerRef.current = new window.YT.Player(slot, {
+          width: "100%", height: "100%", videoId: youtubeVideoId,
+          playerVars: { origin: window.location.origin, playsinline: 1, rel: 0 },
+          events: {
+            onReady: () => {
+              clearTimeout(watchdog);
+              if (!disposed) setYtReady(true);
+            },
+            onError: failed,
+            onStateChange: (event: { data: number }) => { if (!disposed) setYtPlaying(event.data === 1); },
           },
-        },
-      });
+        });
+      } catch {
+        failed();
+      }
     };
 
-    if (window.YT && window.YT.Player) {
-      initPlayer();
+    if (window.YT?.Player) {
+      initialize();
     } else {
-      const existingScript = document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
-      if (!existingScript) {
-        const tag = document.createElement("script");
-        tag.src = "https://www.youtube.com/iframe_api";
-        document.body.appendChild(tag);
+      window.onYouTubeIframeAPIReady = initialize;
+      if (!script) {
+        script = document.createElement("script");
+        script.src = src;
+        script.async = true;
+        document.head.append(script);
       }
-      window.onYouTubeIframeAPIReady = () => initPlayer();
+      script.addEventListener("error", failed);
     }
 
-    timer = setInterval(() => {
-      if (ytPlayerRef.current && typeof ytPlayerRef.current.getCurrentTime === "function") {
-        try {
-          const t = ytPlayerRef.current.getCurrentTime();
-          if (typeof t === "number") setYtCurrentTime(t);
-        } catch {}
-      }
+    const interval = setInterval(() => {
+      const time = ytPlayerRef.current?.getCurrentTime?.();
+      if (typeof time === "number") setYtCurrentTime(time);
     }, 800);
-
     return () => {
-      if (timer) clearInterval(timer);
+      disposed = true;
+      clearTimeout(watchdog);
+      clearInterval(interval);
+      script?.removeEventListener("error", failed);
+      if (window.onYouTubeIframeAPIReady === initialize) window.onYouTubeIframeAPIReady = previousReady;
+      const player = ytPlayerRef.current;
+      ytPlayerRef.current = null;
+      try {
+        player?.destroy();
+      } finally {
+        host.replaceChildren();
+      }
     };
-  }, [youtubeVideoId]);
+  }, [youtubeVideoId, ytOpen]);
 
   const seekYouTubeTo = (sec: number) => {
     if (ytPlayerRef.current && typeof ytPlayerRef.current.seekTo === "function") {
@@ -240,75 +334,16 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
     setMetadataTopics(null);
 
     try {
-      const payload =
-        inputMode === "youtube"
-          ? { youtube_url: youtubeInput.trim(), episode_title: titleInput.trim() || undefined }
-          : { transcript_text: transcriptInput.trim(), episode_title: titleInput.trim() || "Transcript Session" };
-
-      const data = await apiFetch<any>("/shorts/find", {
-        method: "POST",
-        body: JSON.stringify(payload),
+      await createEpisodeSession({
+        title: titleInput.trim() || "Untitled Episode",
+        source_type: inputMode,
+        youtube_url: inputMode === "youtube" ? youtubeInput.trim() : undefined,
+        raw_transcript: inputMode === "transcript" ? transcriptInput.trim() : undefined,
       });
-
-      if (data.transcript_available === false) {
-        setYtUnavailableInfo({
-          video_id: data.youtube_video_id,
-          video_title: data.episode_title,
-          channel_name: data.channel_name,
-          youtube_url: data.youtube_url,
-          error: data.error,
-        });
-        setClips([]);
-        setSegments([]);
-        setHasTimestamps(false);
-        setYoutubeVideoId(data.youtube_video_id || null);
-        setYoutubeUrl(data.youtube_url || null);
-        setExecutionMode("unavailable");
-        return;
-      }
-
-      const nextClips: ClipCandidate[] = data.clips || [];
-      const nextSegs: TranscriptSegment[] = data.segments || [];
-      setClips(nextClips);
-      setSegments(nextSegs);
-      setHasTimestamps(Boolean(data.has_timestamps));
-      setDurationSec(data.duration_sec || nextSegs.reduce((a, s) => Math.max(a, Number(s.end_sec || s.start_sec || 0)), 0) || 300);
-      setYoutubeVideoId(data.youtube_video_id || null);
-      setYoutubeUrl(data.youtube_url || null);
-      setExecutionMode(data.execution_mode || "deterministic");
-      setModeNotice(data.notice || "");
-      setSelectedClipIdx(0);
-      setActiveSegmentIdx(0);
-
-      // Persist as an active episode session
-      try {
-        await createEpisodeSession({
-          title: data.episode_title || titleInput.trim() || "Cutting Room Session",
-          source_type: inputMode,
-          youtube_url: data.youtube_url || undefined,
-          raw_transcript:
-            inputMode === "transcript"
-              ? transcriptInput.trim()
-              : nextSegs.map((s) => (s.timestamp ? `[${s.timestamp}] ${s.text}` : s.text)).join("\n"),
-        });
-      } catch {
-        setActiveEpisode({
-          id: `local-${Date.now()}`,
-          title: data.episode_title || titleInput.trim() || "Cutting Room Session",
-          source_type: inputMode,
-          youtube_url: data.youtube_url || null,
-          youtube_video_id: data.youtube_video_id || null,
-          raw_transcript: transcriptInput.trim() || null,
-          segments_json: nextSegs,
-          has_timestamps: Boolean(data.has_timestamps),
-          clips_json: nextClips,
-          shortlisted_clips_json: [],
-          is_sample: false,
-          execution_mode: data.execution_mode,
-        });
-      }
+      setShowIntakeForm(false);
     } catch (err) {
-      setAnalysisError(err instanceof Error ? err.message : "Could not analyze transcript.");
+      setAnalysisError(err instanceof Error ? err.message : "Could not import this episode.");
+      if (inputMode === "youtube") setYtUnavailableInfo({ youtube_url: youtubeInput.trim() });
     } finally {
       setAnalyzing(false);
     }
@@ -316,14 +351,18 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
 
   const handleMetadataBrainstorm = async () => {
     if (!ytUnavailableInfo?.youtube_url) return;
+    setBrainstorming(true);
+    setAnalysisError(null);
     try {
-      const res = await apiFetch<any>("/shorts/brainstorm-topics", {
+      const res = await apiFetch<MetadataTopics>("/shorts/brainstorm-topics", {
         method: "POST",
         body: JSON.stringify({ youtube_url: ytUnavailableInfo.youtube_url }),
       });
       setMetadataTopics(res);
     } catch (err) {
       setAnalysisError(err instanceof Error ? err.message : "Metadata brainstorming failed.");
+    } finally {
+      setBrainstorming(false);
     }
   };
 
@@ -331,7 +370,7 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
     if (!selectedClip || !hasTimestamps) return;
     const st = Number(trimStart);
     const en = Number(trimEnd);
-    if (Number.isNaN(st) || Number.isNaN(en) || en <= st) {
+    if (!trimStart || !trimEnd || !Number.isFinite(st) || !Number.isFinite(en) || en <= st) {
       setAnalysisError("End time must be greater than start time in seconds.");
       return;
     }
@@ -343,7 +382,7 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
       segments.map((s) => (s.timestamp ? `[${s.timestamp}] ${s.speaker ? s.speaker + ": " : ""}${s.text}` : s.text)).join("\n");
 
     try {
-      const res = await apiFetch<any>("/shorts/recalculate", {
+      const res = await apiFetch<Partial<ClipCandidate>>("/shorts/recalculate", {
         method: "POST",
         body: JSON.stringify({
           transcript_text: fullRaw,
@@ -357,46 +396,18 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
           i === selectedClipIdx
             ? {
                 ...c,
-                start_sec: res.start_sec,
-                end_sec: res.end_sec,
-                timestamp_start: res.timestamp_start,
-                timestamp_end: res.timestamp_end,
-                duration: res.duration,
-                duration_sec: res.duration_sec,
-                original_excerpt: res.original_excerpt,
-                verified_in_transcript: res.verified_in_transcript,
-                editing_notes: res.editing_notes,
-                srt_content: res.srt_content,
-                editorial_assessment: res.editorial_assessment,
+                ...res,
+                suggested_hook: "",
+                alternative_titles: [],
+                caption_draft: "",
+                social_copy: {},
               }
             : c
         )
       );
-      seekYouTubeTo(st);
-    } catch {
-      // Offline local boundary slice fallback on existing segments
-      const matched = segments.filter(
-        (s) => s.start_sec !== null && s.start_sec !== undefined && (s.end_sec || s.start_sec) >= st && s.start_sec <= en
-      );
-      const excerpt = matched.map((s) => (s.speaker ? `${s.speaker}: ${s.text}` : s.text)).join(" ").trim();
-      if (excerpt) {
-        setClips((prev) =>
-          prev.map((c, i) =>
-            i === selectedClipIdx
-              ? {
-                  ...c,
-                  start_sec: st,
-                  end_sec: en,
-                  timestamp_start: formatClock(st),
-                  timestamp_end: formatClock(en),
-                  duration: `${Math.round(en - st)}s`,
-                  duration_sec: Math.round(en - st),
-                  original_excerpt: excerpt,
-                }
-              : c
-          )
-        );
-      }
+      seekSourceTo(st);
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : "The clip range could not be updated.");
     } finally {
       setRecalculating(false);
     }
@@ -405,64 +416,30 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
   const handleConversationSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
+    setAnalysisError(null);
     setSearching(true);
     setSearchResult(null);
 
     try {
-      const res = await apiFetch<any>("/podcastgpt/chat", {
+      const res = await apiFetch<SearchResult>("/podcastgpt/chat", {
         method: "POST",
         body: JSON.stringify({
           query: searchQuery.trim(),
-          episode_title: searchScope === "episode" && activeEpisode ? activeEpisode.title : undefined,
-          use_demo: Boolean(activeEpisode?.is_sample),
+          episode_id: searchScope === "episode" && typeof activeEpisode?.id === "number" ? activeEpisode.id : undefined,
+          use_demo: health.runtime === "public-demo" || (searchScope === "episode" && typeof activeEpisode?.id === "string"),
         }),
       });
       setSearchResult(res);
-    } catch {
-      // Local transcript search fallback when backend offline
-      const qWords = searchQuery.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-      const matchedSegs = segments.filter((s) => qWords.some((w) => s.text.toLowerCase().includes(w)));
-      if (matchedSegs.length === 0) {
-        setSearchResult({
-          insufficient_evidence: true,
-          execution_mode: "demo",
-          answer: `No passages in "${activeEpisode?.title || "the active transcript"}" matched "${searchQuery}".`,
-          related_chunks: [],
-        });
-      } else {
-        const best = matchedSegs[0];
-        setSearchResult({
-          insufficient_evidence: false,
-          execution_mode: activeEpisode?.is_sample ? "demo" : "deterministic",
-          answer: `Matched passage in ${activeEpisode?.title || "Active Episode"} (${best.speaker || "Speaker"}, ${best.timestamp || "Untimed"}): "${best.text}"`,
-          quote: best.text,
-          speaker: best.speaker,
-          timestamp: best.timestamp,
-          start_sec: best.start_sec,
-          episode: activeEpisode?.title,
-          similarity_score: null,
-          related_chunks: matchedSegs.slice(0, 4).map((m) => ({
-            quote: m.text,
-            speaker: m.speaker,
-            timestamp: m.timestamp,
-            start_sec: m.start_sec,
-            episode: activeEpisode?.title || "Active Episode",
-            context: "",
-          })),
-        });
-      }
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : "Search failed. Try again.");
     } finally {
       setSearching(false);
     }
   };
 
-  const promoteClipToTop = (idx: number) => {
-    if (idx === 0) return;
-    const copy = [...clips];
-    const [picked] = copy.splice(idx, 1);
-    copy.unshift(picked);
-    setClips(copy);
-    setSelectedClipIdx(0);
+  const seekSourceTo = (seconds: number) => {
+    seekYouTubeTo(seconds);
+    setAudioSeek({ seconds });
   };
 
   const selectClipAndSync = (idx: number) => {
@@ -471,37 +448,60 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
     if (!clip) return;
     if (typeof clip.start_segment_idx === "number") {
       setActiveSegmentIdx(clip.start_segment_idx);
+      cueRefs.current.get(clip.start_segment_idx)?.scrollIntoView({ block: "nearest" });
     }
     if (clip.start_sec !== null && clip.start_sec !== undefined) {
-      seekYouTubeTo(clip.start_sec);
+      seekSourceTo(clip.start_sec);
     }
+  };
+
+  const promoteClipToTop = (idx: number) => {
+    selectClipAndSync(idx);
+    setClips([clips[idx], ...clips.slice(0, idx), ...clips.slice(idx + 1)]);
+    setSelectedClipIdx(0);
   };
 
   const selectSegmentAndSync = (seg: TranscriptSegment, idx: number) => {
     setActiveSegmentIdx(idx);
     if (seg.start_sec !== null && seg.start_sec !== undefined) {
-      seekYouTubeTo(seg.start_sec);
+      seekSourceTo(seg.start_sec);
     }
-    const matchingClipIdx = clips.findIndex(
-      (c) =>
-        typeof c.start_segment_idx === "number" &&
-        typeof c.end_segment_idx === "number" &&
-        idx >= c.start_segment_idx &&
-        idx <= c.end_segment_idx
-    );
-    if (matchingClipIdx >= 0) {
-      setSelectedClipIdx(matchingClipIdx);
-    }
+    const matchingClipIdx = clips.findIndex((clip) => seg.cue_id && clip.cue_ids?.includes(seg.cue_id));
+    setSelectedClipIdx(matchingClipIdx);
   };
 
   const shortlisted = activeEpisode?.shortlisted_clips_json || [];
   const isClipShortlisted = (clip: ClipCandidate) =>
-    shortlisted.some((c) => c.id === clip.id && c.original_excerpt === clip.original_excerpt);
+    shortlisted.some((candidate) => sameClipSelection(candidate, clip));
 
-  const copyText = (txt: string, key: string) => {
-    navigator.clipboard.writeText(txt);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1800);
+  const copyText = async (txt: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      setAnalysisError("Clipboard unavailable. Download the package or copy the text manually.");
+    }
+  };
+
+  const saveShortlist = async (clip: ClipCandidate, removeButton?: HTMLButtonElement) => {
+    if (shortlistBusy) return;
+    const removing = isClipShortlisted(clip);
+    const wasFocused = removeButton === document.activeElement;
+    setShortlistBusy(true);
+    setShortlistNotice("");
+    setAnalysisError(null);
+    try {
+      await toggleShortlistClip(clip);
+      if (removing && wasFocused && (document.activeElement === removeButton || document.activeElement === document.body)) {
+        shortlistTabRef.current?.focus();
+      }
+      setShortlistNotice(removing ? "Clip removed from shortlist." : "Clip added to shortlist.");
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : "Could not save the shortlist.");
+    } finally {
+      setShortlistBusy(false);
+    }
   };
 
   const exportShortlistMarkdown = () => {
@@ -511,7 +511,8 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
         (c, i) =>
           `## ${i + 1}. ${c.title}\n` +
           `- **Source:** ${activeEpisode?.title || "Episode"}\n` +
-          `- **In/Out:** ${c.timestamp_start ? `${c.timestamp_start} -> ${c.timestamp_end} (${c.duration})` : "Untimed passage"}\n` +
+          `- **In/Out:** ${describeCut(c)}\n` +
+          `- **Source cues:** ${c.cue_ids?.join(", ") || "Unavailable"}\n` +
           `- **Suggested Hook:** ${c.suggested_hook}\n` +
           `- **Original Transcript Excerpt:** "${c.original_excerpt}"\n` +
           `- **Editing Notes:** ${c.editing_notes}\n` +
@@ -519,7 +520,7 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
           `- **Thumbnail Text:** ${c.thumbnail_text}\n`
       )
       .join("\n---\n\n");
-    copyText(md, "export-md");
+    downloadFile(md, "cutting-room-package.md", "text/markdown");
   };
 
   const downloadFile = (content: string, filename: string, mime: string) => {
@@ -529,99 +530,88 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
     a.href = url;
     a.download = filename;
     a.click();
+    if (filename.endsWith(".srt")) setShortlistNotice("SRT download started.");
     URL.revokeObjectURL(url);
   };
 
-  const timelineTotal = useMemo(() => {
-    if (!hasTimestamps || segments.length === 0) return 1;
-    const maxEnd = segments.reduce((acc, s) => Math.max(acc, Number(s.end_sec || s.start_sec || 0)), 0);
-    return Math.max(durationSec, maxEnd, 30);
-  }, [hasTimestamps, segments, durationSec]);
+  const latestSourceTime = useMemo(() => segments.reduce(
+    (latest, cue) => Math.max(latest, cue.end_sec ?? cue.start_sec ?? 0), 0
+  ), [segments]);
+  const timelineTotal = Math.max(latestSourceTime, 1);
+  const { placements, lanes } = useMemo(() => placeTimelineCues(segments), [segments]);
+  const percent = (seconds: number) => (seconds / timelineTotal) * 100;
+
+  const sourceCue = segments[activeSegmentIdx];
+  const intakeOpen = privateMode && (showIntakeForm ?? segments.length === 0);
+  const selectedQuote = selectedClip?.original_excerpt || sourceCue?.text;
+  const openInspector = () => {
+    setShowLibrary(false);
+    setShowInspector(true);
+    requestAnimationFrame(() => inspectorRef.current?.focus());
+  };
+  const closeInspector = () => {
+    setShowInspector(false);
+    mobileClipRef.current?.focus();
+  };
+  const closeLibrary = () => {
+    setShowLibrary(false);
+    libraryToggleRef.current?.focus();
+  };
+  const saveButton = selectedClip && (
+    <button type="button" className="editor-primary" aria-disabled={shortlistBusy}
+      onClick={() => saveShortlist(selectedClip)}>
+      {isClipShortlisted(selectedClip) ? <BookmarkCheck size={15} /> : <Bookmark size={15} />}
+      {isClipShortlisted(selectedClip) ? "In Shortlist" : "Add to Shortlist"}
+    </button>
+  );
 
   return (
-    <div className="space-y-5 pb-12">
-      {/* Header + Quick Intake */}
-      <div className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="font-heading text-2xl font-extrabold text-[#232326]">The Cutting Room</h1>
-              <ModeBadge mode={executionMode} />
-              {hasTimestamps ? (
-                <span className="text-xs font-mono px-2 py-0.5 rounded bg-[#F3EFFD] text-[#4A3293]">
-                  Timed Transcript ({formatClock(timelineTotal)})
-                </span>
-              ) : (
-                segments.length > 0 && (
-                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-[#EAEAEF] text-[#686872]">
-                    Untimed Text Mode
-                  </span>
-                )
-              )}
-            </div>
-            <p className="text-xs text-[#686872] mt-1">
-              {modeNotice || "Audition transcript passages, inspect verified timestamps, adjust boundaries, and build your editing package."}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setShowIntakeForm((prev) => !prev)}
-              className="btn-surface px-3 py-1.5 rounded-lg text-xs font-medium"
-            >
-              {showIntakeForm ? "Hide Source Form" : "+ Load / Paste Source"}
-            </button>
-            <button
-              type="button"
-              onClick={() => loadCuratedDemo()}
-              className="btn-surface px-3 py-1.5 rounded-lg text-xs font-medium"
-            >
-              Load Curated Demo (Ep. 014)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowIntakeForm(true);
-                setInputMode("transcript");
-                setTitleInput("Untimed Practice Notes");
-                setTranscriptInput(
-                  "Host: Why do most podcasters over-edit pauses?\nGuest: Because silence feels terrifying on a timeline even when it gives the listener room to absorb a hard point. Leave a half-second beat after an honest answer instead of cutting every breath."
-                );
-              }}
-              className="btn-surface px-3 py-1.5 rounded-lg text-xs font-medium"
-            >
-              Try Untimed Text
-            </button>
-          </div>
+    <div className="episode-editor" data-ui>
+      <header className="editor-heading">
+        <div><h1>The Cutting Room</h1><p>{activeEpisode?.title ?? "Open or import an episode"}</p></div>
+        <div className="editor-heading-actions">
+          <button type="button" ref={libraryToggleRef} className="editor-control editor-library-toggle"
+            aria-controls="episode-library" aria-expanded={showLibrary} onClick={() => {
+              if (showLibrary) return closeLibrary();
+              setShowInspector(false);
+              setShowLibrary(true);
+              requestAnimationFrame(() => libraryCloseRef.current?.focus());
+            }}>
+            <PanelLeft size={16} /> Episodes &amp; clips
+          </button>
+          <button type="button" disabled={!privateMode} className="editor-control"
+            aria-expanded={intakeOpen}
+            onClick={() => setShowIntakeForm(!intakeOpen)}>
+            {!intakeOpen && <Plus size={16} />}
+            {intakeOpen ? "Hide Source Form" : "Load / Paste Source"}
+          </button>
         </div>
-
+      </header>
         {/* Intake Form (visible when empty or explicitly toggled) */}
-        {(showIntakeForm || segments.length === 0) && (
-        <form onSubmit={handleAnalyzeSubmit} className="pt-3 border-t border-[#E2E2E8] space-y-3">
+        {intakeOpen && (
+        <form onSubmit={handleAnalyzeSubmit} className="source-form space-y-3">
           <div className="flex items-center gap-2 text-xs">
-            <div role="tablist" aria-label="Transcript source mode" className="flex items-center gap-1 border-b border-[#E2E2E8]">
+            <div role="tablist" onKeyDown={handleTabKeys} aria-label="Transcript source mode" className="flex items-center gap-1 border-b border-[var(--editor-line)]">
               <button
                 type="button"
-                role="tab"
-                aria-selected={inputMode === "transcript"}
+                {...tabProps("transcript-mode", "transcript", inputMode)}
                 onClick={() => setInputMode("transcript")}
-                className={`px-3 py-1.5 text-xs font-medium ${inputMode === "transcript" ? "text-[#232326]" : "text-[#686872]"}`}
+                className={`px-3 py-1.5 text-xs font-medium ${inputMode === "transcript" ? "text-[var(--editor-ink)]" : "text-[var(--editor-muted)]"}`}
               >
                 Paste Transcript / SRT / VTT
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={inputMode === "youtube"}
+                {...tabProps("transcript-mode", "youtube", inputMode)}
                 onClick={() => setInputMode("youtube")}
-                className={`px-3 py-1.5 text-xs font-medium ${inputMode === "youtube" ? "text-[#232326]" : "text-[#686872]"}`}
+                className={`px-3 py-1.5 text-xs font-medium ${inputMode === "youtube" ? "text-[var(--editor-ink)]" : "text-[var(--editor-muted)]"}`}
               >
                 YouTube URL (Captions Required)
               </button>
             </div>
           </div>
 
+          <TabPanels group="transcript-mode" tabs={["transcript", "youtube"]} selected={inputMode}>
           {inputMode === "transcript" ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
               <div className="lg:col-span-3">
@@ -631,7 +621,7 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
                   onChange={(e) => setTitleInput(e.target.value)}
                   placeholder="Episode title (optional)"
                   aria-label="Episode title"
-                  className="w-full px-3 py-2 rounded-lg border border-[#E2E2E8] bg-[#F4F4F6] text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--editor-line)] bg-[var(--editor-field)] text-xs"
                 />
               </div>
               <div className="lg:col-span-7">
@@ -641,7 +631,7 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
                   onChange={(e) => setTranscriptInput(e.target.value)}
                   placeholder="Paste timestamped ([00:01:12] Speaker: ...) or untimed transcript text..."
                   aria-label="Transcript text"
-                  className="w-full px-3 py-2 rounded-lg border border-[#E2E2E8] bg-[#F4F4F6] text-xs leading-relaxed"
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--editor-line)] bg-[var(--editor-field)] text-xs leading-relaxed"
                 />
               </div>
               <div className="lg:col-span-2">
@@ -663,7 +653,7 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
                   onChange={(e) => setYoutubeInput(e.target.value)}
                   placeholder="https://www.youtube.com/watch?v=..."
                   aria-label="YouTube video URL"
-                  className="w-full px-3 py-2 rounded-lg border border-[#E2E2E8] bg-[#F4F4F6] text-xs font-mono"
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--editor-line)] bg-[var(--editor-field)] text-xs font-mono"
                 />
               </div>
               <div className="lg:col-span-3">
@@ -677,11 +667,12 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
               </div>
             </div>
           )}
+          </TabPanels>
         </form>
         )}
 
         {analysisError && (
-          <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] flex items-center justify-between gap-2">
+          <div role="alert" className="p-3 rounded-xl bg-[var(--editor-tint)] border border-[var(--editor-line)] text-xs text-[var(--editor-accent)] flex items-center justify-between gap-2">
             <span>{analysisError}</span>
             <button type="button" onClick={() => setAnalysisError(null)} className="underline">
               Dismiss
@@ -691,15 +682,15 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
 
         {/* Honest YouTube Transcript Unavailable Panel */}
         {ytUnavailableInfo && (
-          <div className="p-4 rounded-xl bg-[#FFF1EC] border border-[#FFD3C4] space-y-3">
+          <div className="p-4 rounded-xl bg-[var(--editor-field)] border border-[var(--editor-line)] space-y-3">
             <div className="flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-[#A83812] shrink-0 mt-0.5" />
-              <div className="space-y-1 text-xs text-[#232326]">
+              <AlertCircle className="w-4 h-4 text-[var(--editor-accent)] shrink-0 mt-0.5" />
+              <div className="space-y-1 text-xs text-[var(--editor-ink)]">
                 <p className="font-semibold">
                   No spoken transcript captions could be retrieved for{" "}
                   <span className="underline">{ytUnavailableInfo.video_title || "this video"}</span>.
                 </p>
-                <p className="text-[#686872]">
+                <p className="text-[var(--editor-muted)]">
                   {ytUnavailableInfo.error} PodcastOS will not fabricate timestamps or spoken quotes from a video title alone.
                 </p>
               </div>
@@ -715,17 +706,18 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
               </button>
               <button
                 type="button"
+                disabled={brainstorming}
                 onClick={handleMetadataBrainstorm}
                 className="btn-surface px-3 py-1.5 rounded-lg text-xs"
               >
-                Brainstorm Topics from Metadata (No Timestamps)
+                {brainstorming ? "Checking video metadata…" : "Brainstorm Topics from Metadata (No Timestamps)"}
               </button>
               {ytUnavailableInfo.youtube_url && (
                 <a
                   href={ytUnavailableInfo.youtube_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-xs text-[#232326] underline inline-flex items-center gap-1 ml-1"
+                  className="text-xs text-[var(--editor-ink)] underline inline-flex items-center gap-1 ml-1"
                 >
                   <span>Open Video</span>
                   <ExternalLink className="w-3 h-3" />
@@ -734,12 +726,12 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
             </div>
 
             {metadataTopics && (
-              <div className="p-3 rounded-lg bg-[#FFFFFF] border border-[#E2E2E8] space-y-1.5 text-xs">
-                <div className="font-semibold text-[#A83812]">
+              <div className="p-3 rounded-lg bg-[var(--editor-paper)] border border-[var(--editor-line)] space-y-1.5 text-xs">
+                <div className="font-semibold text-[var(--editor-accent)]">
                   Metadata-Only Topic Brainstorming (Not Moment Identification)
                 </div>
-                <p className="text-[11px] text-[#686872]">{metadataTopics.warning}</p>
-                <ul className="list-disc pl-4 space-y-1 text-[#232326]">
+                <p className="text-[11px] text-[var(--editor-muted)]">{metadataTopics.warning}</p>
+                <ul className="list-disc pl-4 space-y-1 text-[var(--editor-ink)]">
                   {(metadataTopics.topics || []).map((t: string, i: number) => (
                     <li key={i}>{t}</li>
                   ))}
@@ -748,151 +740,163 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
             )}
           </div>
         )}
-      </div>
-
-      {/* Empty Workspace Fallback */}
-      {segments.length === 0 && !ytUnavailableInfo && (
-        <div className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-10 text-center space-y-3">
-          <Scissors className="w-7 h-7 text-[#F43F85] mx-auto" />
-          <h2 className="font-heading text-lg font-bold text-[#232326]">The Cutting Room is empty</h2>
-          <p className="text-xs text-[#686872] max-w-md mx-auto">
-            Paste a transcript above, load a captioned YouTube interview, or open the curated Ep. 014 demo to inspect the synchronized timeline and clip shortlist.
-          </p>
-          <button
-            type="button"
-            onClick={() => loadCuratedDemo()}
-            className="btn-pink px-4 py-2 rounded-xl text-xs"
-          >
-            Load Curated Demo (Ep. 014)
-          </button>
-        </div>
-      )}
-
-      {/* Main 4-Region Cutting Room Workspace */}
-      {segments.length > 0 && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-            {/* LEFT: Suggested Clip Moments */}
-            <section className="lg:col-span-3 bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-4 flex flex-col justify-between space-y-3">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between border-b border-[#E2E2E8] pb-2.5">
-                  <h2 className="font-heading text-sm font-bold text-[#232326]">
-                    Clip Candidates ({clips.length})
-                  </h2>
-                  <span className="text-[11px] font-medium text-[#A83812] bg-[#FFF1EC] px-2 py-0.5 rounded">
-                    Heuristic Rank
-                  </span>
-                </div>
-
-                {clips.length === 0 ? (
-                  <p className="text-xs text-[#686872] py-6 text-center">No standalone clips identified yet.</p>
-                ) : (
-                  <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
-                    {clips.map((clip, idx) => {
-                      const active = idx === selectedClipIdx;
-                      const saved = isClipShortlisted(clip);
-                      return (
-                        <div
-                          key={clip.id + idx}
-                          className={`p-3 rounded-xl border transition-colors ${
-                            active
-                              ? "border-[#F43F85] bg-[#FDF2F7]/60"
-                              : "border-[#E2E2E8] bg-[#F4F4F6]/60 hover:border-[#232326]/40"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                            <span className="text-[#232326] font-semibold">
-                              {clip.timestamp_start
-                                ? `${clip.timestamp_start}–${clip.timestamp_end} (${clip.duration})`
-                                : "Untimed passage"}
-                            </span>
-                            <span
-                              className="px-1.5 py-0.5 rounded bg-[#FFF1EC] text-[#A83812] font-semibold"
-                              title={clip.editorial_assessment?.scoring_note}
-                            >
-                              {clip.editorial_assessment?.heuristic_score ?? "—"} heuristic
-                            </span>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => selectClipAndSync(idx)}
-                            className="w-full text-left mt-1.5 space-y-1"
-                          >
-                            <div className="font-heading text-xs font-bold text-[#232326] line-clamp-2">
-                              {clip.title}
-                            </div>
-                            <p className="text-[11px] text-[#686872] line-clamp-2">{clip.original_excerpt}</p>
-                          </button>
-
-                          <div className="mt-2 pt-2 border-t border-[#E2E2E8] flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => toggleShortlistClip(clip)}
-                              className={`text-[11px] font-medium inline-flex items-center gap-1 ${
-                                saved ? "text-[#F43F85]" : "text-[#686872] hover:text-[#232326]"
-                              }`}
-                            >
-                              {saved ? <BookmarkCheck className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
-                              <span>{saved ? "Shortlisted" : "Shortlist"}</span>
-                            </button>
-
-                            {idx > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => promoteClipToTop(idx)}
-                                className="text-[11px] text-[#686872] hover:text-[#232326] inline-flex items-center gap-0.5"
-                                title="Override rank: move to #1"
-                              >
-                                <ArrowUp className="w-3 h-3" />
-                                <span>Pin #1</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <p className="text-[11px] text-[#686872] pt-2 border-t border-[#E2E2E8] leading-snug">
-                Heuristic scores reflect opening strength &amp; standalone clarity—not predicted views.
-              </p>
+      <div className="editor-grid">
+        <aside id="episode-library" className="editor-library" data-open={showLibrary} aria-label="Episode library"
+          onKeyDown={(event) => { if (showLibrary && event.key === "Escape") closeLibrary(); }}>
+          <div className="editor-pane-heading">
+            <h2>Episodes</h2><span>{episodes.length}</span>
+            <button type="button" ref={libraryCloseRef} className="editor-text-action editor-library-close"
+              onClick={closeLibrary}>Close episodes</button>
+          </div>
+          <ul className="episode-list">
+            {episodes.map((episode) => (
+              <li key={episode.id}>
+                <button type="button" className="episode-list-row"
+                  aria-current={episode.id === activeEpisode?.id ? "true" : undefined}
+                  onClick={() => { selectEpisodeById(episode.id); setShowLibrary(false); }}>
+                  <FileText size={15} />
+                  <span>{episode.title}{episode.is_sample && <small>Fictional sample</small>}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="editor-library-actions">
+            <button type="button" className="editor-control" onClick={() => loadCuratedDemo()}>Load Curated Demo</button>
+            <button type="button" className="editor-text-action" disabled={!privateMode} onClick={() => {
+              setShowIntakeForm(true);
+              setInputMode("transcript");
+              setTitleInput("Untimed Practice Notes");
+              setTranscriptInput("Host: Why do most podcasters over-edit pauses?\nGuest: Silence gives the listener room to absorb a hard point. Leave a beat after an honest answer instead of cutting every breath.");
+              if (showLibrary) closeLibrary();
+            }}>Try Untimed Text</button>
+          </div>
+          {clips.length > 0 && (
+            <section aria-label="Clip candidates" className="editor-suggestions">
+              <div className="editor-pane-heading"><h2>Suggested clips</h2><span>{clips.length}</span></div>
+              <ul>
+                {clips.map((clip, index) => (
+                  <li className="suggested-clip" data-selected={index === selectedClipIdx} key={JSON.stringify([clip.id, clip.start_sec, clip.end_sec])}>
+                    <button type="button" className="suggested-quote" aria-pressed={index === selectedClipIdx}
+                      onClick={() => { selectClipAndSync(index); if (showLibrary) closeLibrary(); }}
+                      title={clip.original_excerpt}>
+                      <span className="editor-time">{describeCut(clip)}</span>
+                      <strong>{clip.title}</strong>
+                      <span className="suggested-excerpt">“{clip.original_excerpt}”</span>
+                    </button>
+                    {index > 0 && <button type="button" className="editor-text-action pin-clip" aria-label="Pin #1"
+                      title="Move to top" onClick={() => promoteClipToTop(index)}><ArrowUp size={14} /></button>}
+                  </li>
+                ))}
+              </ul>
             </section>
+          )}
+        </aside>
+        <section className="editor-transcript" aria-labelledby="transcript-heading">
+          <div className="editor-pane-heading">
+            <h2 id="transcript-heading">Transcript</h2>
+            <span>{segments.length} {segments.length === 1 ? "cue" : "cues"}{hasTimestamps && <> · <time>{formatClock(latestSourceTime)}</time></>}</span>
+          </div>
+          {segments.length ? (
+            <>
+                  <form onSubmit={handleConversationSearch} className="editor-search">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-[var(--editor-ink)] flex items-center gap-1">
+                        <Search className="w-3.5 h-3.5" />
+                        <span>Search transcript</span>
+                      </span>
+                      <select
+                        value={searchScope}
+                        onChange={(e) => setSearchScope(e.target.value as "episode" | "all")}
+                        aria-label="Search scope"
+                        className="text-[11px] bg-[var(--editor-paper)] border border-[var(--editor-line)] rounded px-1.5 py-0.5"
+                      >
+                        <option value="all">All workspace sources</option>
+                        <option value="episode">This episode</option>
+                      </select>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search exact quotes or topics..."
+                        aria-label="Search transcript passages"
+                        maxLength={300}
+                        className="min-w-0 flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--editor-line)] bg-[var(--editor-paper)] text-xs"
+                      />
+                      <button type="submit" disabled={searching} className="btn-pink px-3 py-1.5 rounded-lg text-xs">
+                        {searching ? "..." : "Find"}
+                      </button>
+                    </div>
 
-            {/* CENTER: Media Preview or Labelled Storyboard (Graphite #232326 region) */}
-            <section className="lg:col-span-5 bg-[#232326] text-[#FFFFFF] rounded-2xl p-5 flex flex-col justify-between space-y-4 border border-[#3B3B42]">
-              <div className="flex items-center justify-between gap-2 border-b border-[#3B3B42] pb-3">
-                <span className="text-xs font-mono text-[#AD94F5]">
-                  {youtubeVideoId ? "SOURCE VIDEO PLAYER" : "TRANSCRIPT STORYBOARD PREVIEW"}
-                </span>
-                {youtubeUrl ? (
-                  <a
-                    href={
-                      selectedClip?.start_sec
-                        ? `${youtubeUrl}${youtubeUrl.includes("?") ? "&" : "?"}t=${Math.floor(selectedClip.start_sec)}s`
-                        : youtubeUrl
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs text-[#FF8257] hover:underline inline-flex items-center gap-1"
-                  >
-                    <span>Open Source Video</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                ) : (
-                  <span className="text-[11px] font-mono text-[#A1A1AA]">
-                    {hasTimestamps && selectedClip?.timestamp_start
-                      ? `${selectedClip.timestamp_start} → ${selectedClip.timestamp_end}`
-                      : "No video track attached"}
-                  </span>
-                )}
-              </div>
-
+                    {searchResult && (
+                      <div className="pt-2 border-t border-[var(--editor-line)] space-y-2">
+                        <div className="flex items-center justify-between">
+                          {searchResult.similarity_score !== null && searchResult.similarity_score !== undefined && (
+                            <span className="text-[10px] font-mono text-[var(--editor-muted)]">
+                              Search term coverage: {searchResult.similarity_score}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[var(--editor-ink)] leading-relaxed">{searchResult.answer}</p>
+                        {(searchResult.related_chunks || []).map((chunk, cIdx) => (
+                          <button
+                            key={cIdx}
+                            type="button"
+                            onClick={() => {
+                              if (chunk.document_id) {
+                                router.push("/kb?document=" + encodeURIComponent(chunk.document_id));
+                              } else if (chunk.episode_id === activeEpisode?.id) {
+                                const index = segments.findIndex((cue) => cue.cue_id === chunk.cue_id);
+                                if (index >= 0) {
+                                selectSegmentAndSync(segments[index], index);
+                                const row = cueRefs.current.get(index);
+                                row?.focus({ preventScroll: true });
+                                row?.scrollIntoView({ block: "nearest" });
+                              }
+                              } else if (chunk.episode_id) {
+                                setJumpTarget({ episodeId: chunk.episode_id, cueId: chunk.cue_id });
+                                selectEpisodeById(chunk.episode_id);
+                              }
+                            }}
+                            className="w-full text-left p-2 rounded-lg bg-[var(--editor-paper)] border border-[var(--editor-line)] hover:border-[var(--editor-accent)] space-y-1"
+                          >
+                            <div className="flex items-center justify-between text-[11px] font-mono text-[var(--editor-ink)]">
+                              <span className="truncate">{chunk.episode}</span>
+                              <span>{chunk.timestamp || "Untimed"}</span>
+                            </div>
+                            <p className="text-[11px] text-[var(--editor-ink)] line-clamp-2">&ldquo;{chunk.quote}&rdquo;</p>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </form>
               {youtubeVideoId ? (
+                <section className="editor-media" aria-label="Source video">
+                  {youtubeUrl && <a className="editor-text-action" href={youtubeUrl} target="_blank" rel="noreferrer">Open Source Video <ExternalLink size={13} /></a>}
+                <div className="space-y-2">
+                  <button type="button" className="btn-surface rounded-lg px-3 py-2 text-xs"
+                    aria-expanded={ytOpen}
+                    onClick={() => {
+                      if (ytOpen) {
+                        setYtOpen(false);
+                        return;
+                      }
+                      setYtError("");
+                      setYtReady(false);
+                      setYtPlaying(false);
+                      setYtCurrentTime(0);
+                      setYtOpen(true);
+                    }}>
+                    {ytOpen ? "Close player" : "Load YouTube player"}
+                  </button>
+                  {!ytOpen && <p className="text-xs text-[var(--editor-ink)]">Opening the player connects this browser to YouTube.</p>}
+                  {ytError && <p role="alert" className="text-xs text-[var(--editor-highlight)]">{ytError}</p>}
+                </div>
+              {ytOpen && (
                 <div className="space-y-3 my-auto">
-                  <div className="aspect-video w-full rounded-xl overflow-hidden bg-black border border-[#3B3B42]">
+                  {!ytReady && <p role="status" className="text-xs">Connecting to YouTube…</p>}
+                  <div className="aspect-video w-full rounded-xl overflow-hidden bg-black border border-[var(--editor-line)]">
                     <div ref={ytContainerRef} className="w-full h-full" />
                   </div>
                   <div className="flex items-center justify-between gap-2">
@@ -900,6 +904,7 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
                       <button
                         type="button"
                         onClick={toggleYouTubePlay}
+                        disabled={!ytReady}
                         className="btn-pink px-3 py-1.5 rounded-lg text-xs inline-flex items-center gap-1.5"
                       >
                         {ytPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -908,171 +913,168 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
                       {selectedClip?.start_sec !== null && selectedClip?.start_sec !== undefined && (
                         <button
                           type="button"
+                          disabled={!ytReady}
                           onClick={() => seekYouTubeTo(selectedClip.start_sec!)}
-                          className="px-3 py-1.5 rounded-lg bg-[#2D2D32] hover:bg-[#3B3B42] text-xs font-mono"
+                          className="px-3 py-1.5 rounded-lg bg-[var(--editor-field)] hover:bg-[var(--editor-line)] text-xs font-mono"
                         >
                           Jump to {selectedClip.timestamp_start}
                         </button>
                       )}
                     </div>
-                    <span className="text-xs font-mono text-[#A1A1AA]">{formatClock(ytCurrentTime)}</span>
+                    <span className="text-xs font-mono text-[var(--editor-muted)]">{formatClock(ytCurrentTime)}</span>
                   </div>
                 </div>
-              ) : (
-                <div className="my-auto space-y-4">
-                  {selectedClip ? (
-                    <div className="p-5 rounded-xl bg-[#2D2D32] border border-[#3B3B42] space-y-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="px-2.5 py-1 rounded bg-[#FF8257] text-[#232326] text-[11px] font-bold tracking-wide uppercase">
-                          {selectedClip.thumbnail_text || "STORYBOARD"}
-                        </span>
-                        <span className="text-xs font-mono text-[#AD94F5]">
-                          {selectedClip.speaker || "Speaker"} •{" "}
-                          {selectedClip.timestamp_start
-                            ? `${selectedClip.timestamp_start} – ${selectedClip.timestamp_end}`
-                            : "Untimed"}
-                        </span>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <div className="text-[11px] font-medium text-[#FF8257]">Suggested Opening Hook (Editorial)</div>
-                        <p className="font-heading text-base font-bold text-[#FFFFFF] leading-snug">
-                          {selectedClip.suggested_hook}
-                        </p>
-                      </div>
-
-                      <div className="space-y-1.5 pt-3 border-t border-[#3B3B42]">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-[#AD94F5] font-medium">Verbatim Transcript Excerpt</span>
-                          {selectedClip.verified_in_transcript && (
-                            <span className="font-mono text-[#10B981]">Verified in source</span>
-                          )}
-                        </div>
-                        <blockquote className="text-xs text-[#E4E4E9] leading-relaxed">
-                          &ldquo;{selectedClip.original_excerpt}&rdquo;
-                        </blockquote>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-6 rounded-xl bg-[#2D2D32] text-xs text-[#A1A1AA] text-center">
-                      Select a transcript turn below or a clip on the left to preview it here.
-                    </div>
-                  )}
-                </div>
               )}
 
-              {/* Quick Actions Footer */}
-              {selectedClip && (
-                <div className="pt-3 border-t border-[#3B3B42] flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleShortlistClip(selectedClip)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
-                      isClipShortlisted(selectedClip)
-                        ? "bg-[#F43F85] text-[#FFFFFF]"
-                        : "bg-[#2D2D32] text-[#FFFFFF] hover:bg-[#3B3B42]"
-                    }`}
-                  >
-                    {isClipShortlisted(selectedClip) ? (
-                      <BookmarkCheck className="w-3.5 h-3.5" />
-                    ) : (
-                      <Bookmark className="w-3.5 h-3.5" />
-                    )}
-                    <span>{isClipShortlisted(selectedClip) ? "In Shortlist" : "Add to Shortlist"}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRepurposeSourceText(selectedClip.original_excerpt);
-                      router.push("/repurpose");
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-[#FFFFFF] text-[#232326] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#F4F4F6]"
-                  >
-                    <Repeat2 className="w-3.5 h-3.5 text-[#F43F85]" />
-                    <span>Repurpose This Clip →</span>
-                  </button>
+                </section>
+              ) : privateMode && <LocalAudioPreview seek={audioSeek} start={selectedClip?.start_sec} end={selectedClip?.end_sec} />}
+              {hasTimestamps && (
+              <div className="editor-cue-map">
+                  <div className="editor-map-label">Source cue map</div>
+              <div className="space-y-2">
+                {/* Clip Markers Track */}
+                <div role="group" aria-label="Timeline clips" className="relative h-7 rounded-lg bg-[var(--editor-field)] border border-[var(--editor-line)] overflow-hidden">
+                  {clips.map((clip, cIdx) => {
+                    if (clip.start_sec === null || clip.start_sec === undefined) return null;
+                    const startPct = percent(clip.start_sec);
+                    const widthPct = clip.end_sec == null ? 0 : percent(clip.end_sec - clip.start_sec);
+                    const isSelected = cIdx === selectedClipIdx;
+                    return (
+                      <button
+                        key={clip.id + cIdx}
+                        type="button"
+                        onClick={() => selectClipAndSync(cIdx)}
+                        aria-pressed={isSelected}
+                        aria-label={clip.timestamp_start + " " + clip.title + ", " + describeCut(clip)}
+                        style={{ left: "min(calc(100% - 4px), " + startPct + "%)", width: widthPct + "%" }}
+                        title={`${clip.title} (${clip.timestamp_start}–${clip.timestamp_end})`}
+                        className={`absolute top-1 bottom-1 min-w-1 rounded text-[10px] font-mono px-1.5 truncate text-left transition-colors ${
+                          isSelected
+                            ? "bg-[var(--editor-accent)] text-white font-semibold z-10"
+                            : "bg-[var(--editor-highlight)] text-[var(--editor-ink)] font-medium hover:bg-[var(--editor-highlight)]"
+                        }`}
+                      >
+                        {clip.timestamp_start} {clip.title}
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-            </section>
 
-            {/* RIGHT: Transcript, Search & Content Inspector */}
-            <section className="lg:col-span-4 bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-4 flex flex-col space-y-3">
-              {/* Tabs */}
-              <div role="tablist" aria-label="Inspector views" className="flex items-center gap-1 border-b border-[#E2E2E8] text-xs">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={inspectorTab === "package"}
-                  onClick={() => setInspectorTab("package")}
-                  className={`px-3 py-2 font-medium ${inspectorTab === "package" ? "text-[#232326]" : "text-[#686872]"}`}
-                >
-                  Edit Package
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={inspectorTab === "transcript"}
-                  onClick={() => setInspectorTab("transcript")}
-                  className={`px-3 py-2 font-medium ${inspectorTab === "transcript" ? "text-[#232326]" : "text-[#686872]"}`}
-                >
-                  Transcript &amp; Search
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={inspectorTab === "shortlist"}
-                  onClick={() => setInspectorTab("shortlist")}
-                  className={`px-3 py-2 font-medium ${inspectorTab === "shortlist" ? "text-[#232326]" : "text-[#686872]"}`}
-                >
-                  Shortlist ({shortlisted.length})
-                </button>
+                <div role="group" aria-label="Timeline cues" className="max-h-40 overflow-auto rounded-lg border border-[var(--editor-line)]">
+                  <div className="relative bg-[var(--editor-field)]" style={{ height: Math.max(lanes, 1) * 25 }}>
+                    {placements.map(({ cue, index, lane }) => {
+                      const start = cue.start_sec ?? 0;
+                      const width = cue.end_sec == null ? 0 : percent(cue.end_sec - start);
+                      const timing = cue.end_sec == null ? "start only" : cue.timing === "inferred_end" ? "estimated end" : "exact bounds";
+                      const active = index === activeSegmentIdx;
+                      return (
+                        <button
+                          key={cue.cue_id ?? index}
+                          type="button"
+                          onClick={() => selectSegmentAndSync(cue, index)}
+                          aria-label={"Cue " + (index + 1) + ", " + cue.timestamp + ", " + timing}
+                          aria-pressed={active}
+                          style={{ top: lane * 25 + 2, left: "min(calc(100% - 4px), " + percent(start) + "%)", width: width + "%" }}
+                          title={cue.timestamp + " · " + timing + " · " + cue.text}
+                          className={"absolute h-[21px] min-w-1 truncate rounded border border-[var(--editor-line)] px-1 text-left text-[10px] font-mono " +
+                            (active ? "bg-[var(--editor-tint)] text-[var(--editor-ink)] font-bold" : "bg-[var(--editor-line)] text-[var(--editor-ink)] hover:bg-[var(--editor-line)]") +
+                            (cue.timing === "inferred_end" ? " border-dashed" : "")}
+                        >
+                          {cue.timestamp}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
-
-              {/* Tab 1: Edit Package */}
-              {inspectorTab === "package" && selectedClip && (
-                <div className="space-y-3 overflow-y-auto max-h-[380px] pr-1 text-xs">
-                  {/* Editorial Assessment */}
-                  <div className="p-3 rounded-xl bg-[#F4F4F6] border border-[#E2E2E8] space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[#232326]">Editorial Assessment</span>
-                      <span className="font-mono font-bold text-[#A83812]">
-                        {selectedClip.editorial_assessment?.heuristic_score}/100 (Heuristic)
+                </div>
+              )}
+              {!hasTimestamps && <p className="editor-map-label px-4 py-2">Untimed Text Mode</p>}
+              <ol className="transcript-cues">
+                {segments.map((cue, index) => (
+                  <li key={cue.cue_id ?? index} data-active={activeSegmentIdx === index}>
+                    <button type="button" className="transcript-cue" aria-pressed={activeSegmentIdx === index}
+                      ref={(node) => { if (node) cueRefs.current.set(index, node); else cueRefs.current.delete(index); }}
+                      onClick={() => selectSegmentAndSync(cue, index)}>
+                      <span className="editor-time">{formatCueClock(cue.start_sec, cue.timestamp)}</span>
+                      <span className="transcript-text">
+                        {cue.speaker && <strong>{cue.speaker}</strong>}
+                        <span>{cue.text}</span>
                       </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(selectedClip.editorial_assessment?.editorial_tags || []).map((tag) => (
-                        <span key={tag} className="px-2 py-0.5 rounded bg-[#FFF1EC] text-[#A83812] text-[11px] font-medium">
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                    <p className="text-[11px] text-[#686872]">{selectedClip.hook_assessment}</p>
-                  </div>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : (
+            <div className="editor-empty">
+              <FileText size={22} />
+              <h3>Waiting for a transcript</h3>
+              <p>{privateMode ? "Paste a transcript above or open the fictional episode." : "Open the fictional episode to explore the transcript."}</p>
+              <button type="button" className="editor-control" onClick={() => loadCuratedDemo()}>Open sample episode</button>
+            </div>
+          )}
+        </section>
 
+        <aside ref={inspectorRef} id="clip-inspector" className="editor-inspector" data-open={showInspector} data-tab={inspectorTab}
+          tabIndex={-1} aria-labelledby="clip-heading"
+          onKeyDown={(event) => { if (showInspector && event.key === "Escape") closeInspector(); }}>
+          <div className="editor-pane-heading">
+            <h2 id="clip-heading">Clip inspector</h2>
+            <button type="button" className="editor-text-action editor-close-inspector" onClick={closeInspector}>Back to transcript</button>
+          </div>
+          {selectedQuote ? (
+            <div className="editor-selected">
+              <p className="editor-time">{selectedClip ? describeCut(selectedClip) : formatCueClock(sourceCue?.start_sec, sourceCue?.timestamp)}</p>
+              <blockquote>{selectedQuote}</blockquote>
+              {selectedClip && <div className="editor-clip-actions">
+                {saveButton}
+                <button type="button" className="editor-control" onClick={() => {
+                  setRepurposeSourceText(selectedClip.original_excerpt);
+                  router.push("/repurpose");
+                }}>Repurpose This Clip <Repeat2 size={14} /></button>
+              </div>}
+            </div>
+          ) : <p className="editor-empty-inspector">Select a transcript cue or suggested clip.</p>}
+          {segments.length > 0 && <>
+            <div role="tablist" onKeyDown={handleTabKeys} aria-label="Inspector views" className="editor-tabs">
+              <button type="button" {...tabProps("clip-inspector", "package", inspectorTab)}
+                onClick={() => setInspectorTab("package")}>Edit Package</button>
+              <button type="button" ref={shortlistTabRef} {...tabProps("clip-inspector", "shortlist", inspectorTab)}
+                onClick={() => setInspectorTab("shortlist")}>Shortlist ({shortlisted.length})</button>
+            </div>
+            <TabPanels group="clip-inspector" tabs={["package", "shortlist"]} selected={inspectorTab} focusable>
+              <div className="editor-tab-content">
+              {inspectorTab === "package" && (selectedClip ? (
+                <div className="space-y-3 text-xs">
+                  {hasTimestamps && !selectedClip.editorial_assessment?.timing_verified && (
+                    <p className="text-xs text-[var(--editor-muted)]">Timing is provisional or incomplete. Verify in the source recording before editing. Subtitle export requires explicit cue boundaries.</p>
+                  )}
                   {/* Boundary Adjuster (only when timed) */}
-                  {hasTimestamps && (
-                    <div className="p-3 rounded-xl bg-[#F4F4F6] border border-[#E2E2E8] space-y-2">
-                      <div className="flex items-center gap-1.5 font-semibold text-[#232326]">
-                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#F43F85]" />
-                        <span>Adjust Clip Boundaries (seconds)</span>
+                  {privateMode && hasTimestamps && (
+                    <div className="p-3 rounded-xl bg-[var(--editor-field)] border border-[var(--editor-line)] space-y-2">
+                      <div className="flex items-center gap-1.5 font-semibold text-[var(--editor-ink)]">
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--editor-accent)]" />
+                        <span>Clip range · seconds</span>
                       </div>
-                      <div className="grid grid-cols-3 gap-2 items-center">
+                      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-center">
                         <input
                           type="number"
                           min={0}
+                          step="0.001"
                           value={trimStart}
                           onChange={(e) => setTrimStart(e.target.value)}
                           aria-label="Start seconds"
-                          className="px-2 py-1.5 rounded border border-[#E2E2E8] bg-[#FFFFFF] font-mono text-xs"
+                          className="px-2 py-1.5 rounded border border-[var(--editor-line)] bg-[var(--editor-paper)] font-mono text-xs"
                         />
                         <input
                           type="number"
-                          min={1}
+                          min={0}
+                          step="0.001"
                           value={trimEnd}
                           onChange={(e) => setTrimEnd(e.target.value)}
                           aria-label="End seconds"
-                          className="px-2 py-1.5 rounded border border-[#E2E2E8] bg-[#FFFFFF] font-mono text-xs"
+                          className="px-2 py-1.5 rounded border border-[var(--editor-line)] bg-[var(--editor-paper)] font-mono text-xs"
                         />
                         <button
                           type="button"
@@ -1087,32 +1089,32 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
                   )}
 
                   {/* Editing & B-Roll */}
-                  <div className="p-3 rounded-xl bg-[#F4F4F6] border border-[#E2E2E8] space-y-2">
+                  <div className="p-3 rounded-xl bg-[var(--editor-field)] border border-[var(--editor-line)] space-y-2">
                     <div>
-                      <span className="font-semibold text-[#232326] block">Editing Notes</span>
-                      <p className="text-[#686872] mt-0.5 leading-relaxed">{selectedClip.editing_notes}</p>
+                      <span className="font-semibold text-[var(--editor-ink)] block">Editing Notes</span>
+                      <p className="text-[var(--editor-muted)] mt-0.5 leading-relaxed">{selectedClip.editing_notes}</p>
                     </div>
                     <div>
-                      <span className="font-semibold text-[#232326] block">B-Roll Suggestions</span>
-                      <p className="text-[#686872] mt-0.5 leading-relaxed">{selectedClip.b_roll_suggestions}</p>
+                      <span className="font-semibold text-[var(--editor-ink)] block">B-Roll Suggestions</span>
+                      <p className="text-[var(--editor-muted)] mt-0.5 leading-relaxed">{selectedClip.b_roll_suggestions}</p>
                     </div>
                     <div>
-                      <span className="font-semibold text-[#232326] block">Why Selected</span>
-                      <p className="text-[#686872] mt-0.5">{selectedClip.reason}</p>
+                      <span className="font-semibold text-[var(--editor-ink)] block">Why Selected</span>
+                      <p className="text-[var(--editor-muted)] mt-0.5">{selectedClip.reason}</p>
                     </div>
                   </div>
 
                   {/* Alternative Titles & Social Drafts */}
-                  <div className="p-3 rounded-xl bg-[#F4F4F6] border border-[#E2E2E8] space-y-2">
-                    <span className="font-semibold text-[#232326] block">Alternative Titles</span>
-                    <ul className="space-y-1 text-[#232326]">
+                  <div className="p-3 rounded-xl bg-[var(--editor-field)] border border-[var(--editor-line)] space-y-2">
+                    <span className="font-semibold text-[var(--editor-ink)] block">Alternative Titles</span>
+                    <ul className="space-y-1 text-[var(--editor-ink)]">
                       {(selectedClip.alternative_titles || []).map((t, i) => (
                         <li key={i} className="flex items-center justify-between gap-2">
-                          <span>• {t}</span>
+                          <span>{t}</span>
                           <button
                             type="button"
                             onClick={() => copyText(t, `alt-${i}`)}
-                            className="text-[11px] text-[#F43F85] shrink-0"
+                            className="text-[11px] text-[var(--editor-accent)] shrink-0"
                           >
                             {copiedKey === `alt-${i}` ? "Copied" : "Copy"}
                           </button>
@@ -1120,130 +1122,34 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
                       ))}
                     </ul>
                     {selectedClip.caption_draft && (
-                      <div className="pt-2 border-t border-[#E2E2E8]">
+                      <div className="pt-2 border-t border-[var(--editor-line)]">
                         <div className="flex items-center justify-between">
-                          <span className="font-semibold text-[#232326]">Caption Draft (Editorial)</span>
+                          <span className="font-semibold text-[var(--editor-ink)]">Caption Draft (Editorial)</span>
                           <button
                             type="button"
+                            aria-label={copiedKey === "cap" ? "Suggested caption copied" : "Copy suggested caption"}
                             onClick={() => copyText(selectedClip.caption_draft, "cap")}
-                            className="text-[11px] text-[#F43F85]"
+                            className="text-[11px] text-[var(--editor-accent)]"
                           >
                             {copiedKey === "cap" ? "Copied" : "Copy"}
                           </button>
                         </div>
-                        <p className="text-[#686872] mt-1">{selectedClip.caption_draft}</p>
+                        <p className="text-[var(--editor-muted)] mt-1">{selectedClip.caption_draft}</p>
                       </div>
                     )}
                   </div>
                 </div>
-              )}
-
-              {/* Tab 2: Transcript & PodcastGPT Search */}
-              {inspectorTab === "transcript" && (
-                <div className="space-y-3 overflow-y-auto max-h-[380px] pr-1 text-xs">
-                  <form onSubmit={handleConversationSearch} className="space-y-2 p-3 rounded-xl bg-[#F4F4F6] border border-[#E2E2E8]">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[#4A3293] flex items-center gap-1">
-                        <Search className="w-3.5 h-3.5" />
-                        <span>Search Conversation (PodcastGPT)</span>
-                      </span>
-                      <select
-                        value={searchScope}
-                        onChange={(e) => setSearchScope(e.target.value as "episode" | "all")}
-                        aria-label="Search scope"
-                        className="text-[11px] bg-[#FFFFFF] border border-[#E2E2E8] rounded px-1.5 py-0.5"
-                      >
-                        <option value="all">All indexed</option>
-                        <option value="episode">This episode</option>
-                      </select>
-                    </div>
-                    <div className="flex gap-1.5">
-                      <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search exact quotes or topics..."
-                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#E2E2E8] bg-[#FFFFFF] text-xs"
-                      />
-                      <button type="submit" disabled={searching} className="btn-pink px-3 py-1.5 rounded-lg text-xs">
-                        {searching ? "..." : "Find"}
-                      </button>
-                    </div>
-
-                    {searchResult && (
-                      <div className="pt-2 border-t border-[#E2E2E8] space-y-2">
-                        <div className="flex items-center justify-between">
-                          <ModeBadge mode={searchResult.execution_mode} />
-                          {searchResult.similarity_score !== null && searchResult.similarity_score !== undefined && (
-                            <span className="text-[10px] font-mono text-[#686872]">
-                              Vector similarity: {searchResult.similarity_score}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[#232326] leading-relaxed">{searchResult.answer}</p>
-                        {(searchResult.related_chunks || []).map((chunk: any, cIdx: number) => (
-                          <button
-                            key={cIdx}
-                            type="button"
-                            onClick={() => {
-                              const targetIdx = segments.findIndex((s) =>
-                                s.text.toLowerCase().includes((chunk.quote || "").slice(0, 35).toLowerCase())
-                              );
-                              if (targetIdx >= 0) {
-                                selectSegmentAndSync(segments[targetIdx], targetIdx);
-                              }
-                            }}
-                            className="w-full text-left p-2 rounded-lg bg-[#FFFFFF] border border-[#E2E2E8] hover:border-[#F43F85] space-y-1"
-                          >
-                            <div className="flex items-center justify-between text-[11px] font-mono text-[#4A3293]">
-                              <span className="truncate">{chunk.episode}</span>
-                              <span>{chunk.timestamp || "Untimed"}</span>
-                            </div>
-                            <p className="text-[11px] text-[#232326] line-clamp-2">&ldquo;{chunk.quote}&rdquo;</p>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </form>
-
-                  {/* Synchronized Transcript Turns */}
-                  <div className="space-y-2">
-                    {segments.map((seg, idx) => {
-                      const isActive = idx === activeSegmentIdx;
-                      return (
-                        <button
-                          key={seg.index ?? idx}
-                          type="button"
-                          onClick={() => selectSegmentAndSync(seg, idx)}
-                          className={`w-full text-left p-2.5 rounded-xl border transition-colors ${
-                            isActive
-                              ? "border-[#F43F85] bg-[#FDF2F7]"
-                              : "border-[#E2E2E8] bg-[#FFFFFF] hover:bg-[#F4F4F6]"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-[11px] font-mono text-[#686872] mb-1">
-                            <span className="font-semibold text-[#4A3293]">{seg.speaker || `Turn ${idx + 1}`}</span>
-                            <span>{seg.timestamp || "Untimed"}</span>
-                          </div>
-                          <p className="text-xs text-[#232326] leading-relaxed">{seg.text}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Tab 3: Shortlist & Export */}
+              ) : <p className="editor-empty-inspector">Choose a suggested clip to adjust its bounds and build the edit package.</p>)}
               {inspectorTab === "shortlist" && (
-                <div className="space-y-3 overflow-y-auto max-h-[380px] pr-1 text-xs">
+                <div className="space-y-3 text-xs">
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={exportShortlistMarkdown}
                       className="btn-surface px-2.5 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1"
                     >
-                      {copiedKey === "export-md" ? <Check className="w-3 h-3 text-[#10B981]" /> : <Copy className="w-3 h-3" />}
-                      <span>{copiedKey === "export-md" ? "Copied MD" : "Copy Package (MD)"}</span>
+                      <Download className="w-3 h-3" />
+                      <span>Export Markdown</span>
                     </button>
                     <button
                       type="button"
@@ -1260,6 +1166,20 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
                       <Download className="w-3 h-3" />
                       <span>Export JSON</span>
                     </button>
+                    <button type="button" className="btn-surface px-2.5 py-1.5 rounded-lg" onClick={() => {
+                      const list = shortlisted.length > 0 ? shortlisted : selectedClip ? [selectedClip] : [];
+                      const cell = (value: unknown) => {
+                        const text = String(value ?? "");
+                        const safe = /^\s*[=+\-@]/.test(text) ? "'" + text : text;
+                        return '"' + safe.replaceAll('"', '""') + '"';
+                      };
+                      const rows = list.map((clip) => [
+                        activeEpisode?.title, clip.title, clip.start_sec, clip.end_sec,
+                        clip.cue_ids?.join(" "), clip.original_excerpt, clip.editing_notes,
+                      ].map(cell).join(","));
+                      downloadFile(["episode,title,start_seconds,end_seconds,cues,excerpt,editing_notes", ...rows].join("\r\n"),
+                        "cutting-room-package.csv", "text/csv");
+                    }}>Export CSV</button>
                     {hasTimestamps && selectedClip?.srt_content ? (
                       <button
                         type="button"
@@ -1270,42 +1190,48 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
                         <span>Download .SRT</span>
                       </button>
                     ) : (
-                      <span className="text-[11px] text-[#686872] py-1.5">
+                      <span className="text-[11px] text-[var(--editor-muted)] py-1.5">
                         SRT export disabled (no verified timestamps)
                       </span>
                     )}
                   </div>
 
                   {shortlisted.length === 0 ? (
-                    <p className="text-xs text-[#686872] py-6 text-center">
-                      No clips shortlisted yet. Click &ldquo;Shortlist&rdquo; on any moment on the left to build your editing package.
+                    <p className="text-xs text-[var(--editor-muted)] py-6 text-center">
+                      No clips shortlisted yet. Save a selected clip to build the handoff.
                     </p>
                   ) : (
                     <div className="space-y-2.5">
                       {shortlisted.map((c) => (
-                        <div key={c.id} className="p-3 rounded-xl bg-[#F4F4F6] border border-[#E2E2E8] space-y-1.5">
+                        <div key={JSON.stringify([c.id, c.start_sec, c.end_sec, c.cue_ids])} className="p-3 rounded-xl bg-[var(--editor-field)] border border-[var(--editor-line)] space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-[#232326]">{c.title}</span>
-                            <span className="font-mono text-[11px] text-[#686872]">
-                              {c.timestamp_start ? `${c.timestamp_start}–${c.timestamp_end}` : "Untimed"}
+                            <span className="font-semibold text-[var(--editor-ink)]">{c.title}</span>
+                            <span className="font-mono text-[11px] text-[var(--editor-muted)]">
+                              {describeCut(c)}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#686872]">{c.editing_notes}</p>
-                          <div className="flex items-center justify-between pt-1">
+                          <blockquote className="saved-quote">{c.original_excerpt}</blockquote>
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
                             <button
                               type="button"
                               onClick={() => {
                                 setRepurposeSourceText(c.original_excerpt);
                                 router.push("/repurpose");
                               }}
-                              className="text-[11px] font-medium text-[#F43F85] hover:underline"
+                              className="text-[11px] font-medium text-[var(--editor-accent)] hover:underline"
                             >
                               Send to Repurpose →
                             </button>
+                            {c.srt_content && <button type="button"
+                              className="btn-surface rounded-lg px-2 py-1"
+                              onClick={() => downloadFile(c.srt_content!, c.id + "-saved.srt", "text/plain")}>
+                              Download saved .SRT
+                            </button>}
                             <button
                               type="button"
-                              onClick={() => toggleShortlistClip(c)}
-                              className="text-[11px] text-[#686872] hover:text-[#991B1B]"
+                              aria-disabled={shortlistBusy}
+                              onClick={(event) => saveShortlist(c, event.currentTarget)}
+                              className="text-[11px] text-[var(--editor-muted)] hover:text-[var(--editor-accent)]"
                             >
                               Remove
                             </button>
@@ -1316,118 +1242,17 @@ export function CuttingRoomWorkspace({ defaultInspectorTab = "package" }: { defa
                   )}
                 </div>
               )}
-            </section>
-          </div>
-
-          {/* BOTTOM: Interactive Episode Transcript Timeline (Graphite #232326) */}
-          <section className="bg-[#232326] text-[#FFFFFF] rounded-2xl p-5 border border-[#3B3B42] space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <h2 className="font-heading text-sm font-bold text-[#FFFFFF]">
-                  {hasTimestamps ? "Episode Transcript Timeline" : "Ordered Transcript Passage Strip"}
-                </h2>
-                <span className="text-[11px] font-mono text-[#AD94F5]">
-                  {hasTimestamps
-                    ? `${segments.length} timed segments • ${formatClock(timelineTotal)} total`
-                    : `${segments.length} untimed passages (chronological order only)`}
-                </span>
               </div>
-
-              <div className="flex items-center gap-4 text-[11px] text-[#A1A1AA]">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#FF8257]" />
-                  <span>Clip boundary</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#F43F85]" />
-                  <span>Selected moment</span>
-                </span>
-              </div>
-            </div>
-
-            {hasTimestamps ? (
-              <div className="space-y-2">
-                {/* Clip Markers Track */}
-                <div className="relative h-7 rounded-lg bg-[#1A1A1D] border border-[#3B3B42] overflow-hidden">
-                  {clips.map((clip, cIdx) => {
-                    if (clip.start_sec === null || clip.start_sec === undefined) return null;
-                    const startPct = Math.max(0, Math.min(98, (clip.start_sec / timelineTotal) * 100));
-                    const end = clip.end_sec ?? clip.start_sec + 30;
-                    const widthPct = Math.max(3, Math.min(100 - startPct, ((end - clip.start_sec) / timelineTotal) * 100));
-                    const isSelected = cIdx === selectedClipIdx;
-                    return (
-                      <button
-                        key={clip.id + cIdx}
-                        type="button"
-                        onClick={() => selectClipAndSync(cIdx)}
-                        style={{ left: `${startPct}%`, width: `${widthPct}%` }}
-                        title={`${clip.title} (${clip.timestamp_start}–${clip.timestamp_end})`}
-                        className={`absolute top-1 bottom-1 rounded text-[10px] font-mono px-1.5 truncate text-left transition-colors ${
-                          isSelected
-                            ? "bg-[#F43F85] text-[#FFFFFF] font-semibold z-10"
-                            : "bg-[#FF8257]/85 text-[#232326] font-medium hover:bg-[#FF8257]"
-                        }`}
-                      >
-                        {clip.timestamp_start} {clip.title}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Transcript Segments Proportional Track */}
-                <div className="relative h-9 rounded-lg bg-[#2D2D32] border border-[#3B3B42] overflow-hidden flex">
-                  {segments.map((seg, idx) => {
-                    const segStart = seg.start_sec ?? 0;
-                    const segEnd = seg.end_sec ?? segStart + 10;
-                    const widthPct = Math.max(2, ((segEnd - segStart) / timelineTotal) * 100);
-                    const isActive = idx === activeSegmentIdx;
-                    return (
-                      <button
-                        key={seg.index ?? idx}
-                        type="button"
-                        onClick={() => selectSegmentAndSync(seg, idx)}
-                        style={{ width: `${widthPct}%` }}
-                        title={`${seg.timestamp || ""} ${seg.speaker ? seg.speaker + ": " : ""}${seg.text.slice(0, 80)}`}
-                        className={`h-full border-r border-[#232326] px-1.5 text-[10px] font-mono truncate text-left transition-colors ${
-                          isActive
-                            ? "bg-[#AD94F5] text-[#232326] font-bold"
-                            : "text-[#D4D4DC] hover:bg-[#3B3B42]"
-                        }`}
-                      >
-                        {seg.timestamp}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              /* Honest Untimed Passage Strip */
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {segments.map((seg, idx) => {
-                  const isActive = idx === activeSegmentIdx;
-                  return (
-                    <button
-                      key={seg.index ?? idx}
-                      type="button"
-                      onClick={() => selectSegmentAndSync(seg, idx)}
-                      className={`px-3 py-2 rounded-lg text-xs text-left shrink-0 max-w-[220px] border transition-colors ${
-                        isActive
-                          ? "bg-[#F43F85] border-[#F43F85] text-[#FFFFFF]"
-                          : "bg-[#2D2D32] border-[#3B3B42] text-[#E4E4E9] hover:border-[#AD94F5]"
-                      }`}
-                    >
-                      <div className="text-[10px] font-mono opacity-80">
-                        Passage {idx + 1} {seg.speaker ? `• ${seg.speaker}` : ""}
-                      </div>
-                      <div className="truncate mt-0.5">{seg.text}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </div>
-      )}
+            </TabPanels>
+          </>}
+        </aside>
+      </div>
+      {segments.length > 0 && <div className="editor-mobile-actions">
+        <button type="button" ref={mobileClipRef} className="editor-control" aria-controls="clip-inspector"
+          aria-expanded={showInspector} onClick={openInspector}>Clip details <ChevronDown size={15} /></button>
+        {saveButton}
+      </div>}
+      <p role="status" className="sr-only">{shortlistNotice}</p>
     </div>
   );
 }

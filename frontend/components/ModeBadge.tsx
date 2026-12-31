@@ -16,15 +16,15 @@ export function ModeBadge({ mode = "deterministic", label }: ModeBadgeProps) {
       defaultText: "Live AI Analysis",
     },
     deterministic: {
-      bg: "bg-[#F3EFFD] border-[#DDD3FB]",
-      text: "text-[#4A3293]",
-      dot: "bg-[#AD94F5]",
+      bg: "bg-[#f0eae1] border-[#d8cec2]",
+      text: "text-[#251f1a]",
+      dot: "bg-[#625950]",
       defaultText: "Local Deterministic",
     },
     demo: {
-      bg: "bg-[#FFF1EC] border-[#FFD3C4]",
-      text: "text-[#A83812]",
-      dot: "bg-[#FF8257]",
+      bg: "bg-[#f5e4d7] border-[#dfb297]",
+      text: "text-[#79391f]",
+      dot: "bg-[#984624]",
       defaultText: "Curated Demo",
     },
     unavailable: {
@@ -38,7 +38,7 @@ export function ModeBadge({ mode = "deterministic", label }: ModeBadgeProps) {
   const current = styles[mode] || styles.deterministic;
 
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-medium ${current.bg} ${current.text}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full border text-xs font-medium ${current.bg} ${current.text}`}>
       <span className={`w-1.5 h-1.5 rounded-full ${current.dot}`} aria-hidden="true" />
       <span>{label || current.defaultText}</span>
     </span>

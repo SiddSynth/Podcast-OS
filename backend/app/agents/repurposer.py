@@ -1,9 +1,10 @@
-import json
 import re
 from typing import Dict, Any, List, Optional
 from backend.app.agents.base import BaseAgent
 from backend.app.agents.sample_episodes import SAMPLE_EPISODE_1
 from backend.app.tools.url_safety import sanitize_untrusted_text
+from backend.app.gemini import GeminiError
+from pydantic import BaseModel, ValidationError
 
 SUPPORTED_STYLES = {
     "conversational": "Warm, direct, first-person editorial voice written for natural reading.",
@@ -14,6 +15,21 @@ SUPPORTED_STYLES = {
 }
 
 
+class Slide(BaseModel):
+    slide_number: int
+    title: str
+    content: str
+
+
+class Drafts(BaseModel):
+    linkedin_post: str
+    twitter_thread: list[str]
+    newsletter: str
+    linkedin_carousel: list[Slide]
+    short_caption: str
+    hooks: list[str]
+
+
 class ContentRepurposerAgent(BaseAgent):
     def run(
         self,
@@ -22,6 +38,7 @@ class ContentRepurposerAgent(BaseAgent):
         cta: Optional[str] = None,
         source_episode: Optional[str] = None,
         use_demo: bool = False,
+        length: str = "standard",
     ) -> Dict[str, Any]:
         if use_demo:
             demo_passage = (
@@ -37,6 +54,7 @@ class ContentRepurposerAgent(BaseAgent):
                 tone=tone or "Conversational",
                 cta=cta,
                 source_episode=SAMPLE_EPISODE_1["title"],
+                length=length,
             )
             res["execution_mode"] = "demo"
             res["is_sample"] = True
@@ -53,10 +71,11 @@ class ContentRepurposerAgent(BaseAgent):
                 tone=tone,
                 cta=cta,
                 source_episode=source_episode,
+                length=length,
             )
             res["execution_mode"] = "deterministic"
             res["is_sample"] = False
-            res["notice"] = "Deterministic extractive outline built directly from your transcript (no Gemini API key configured)."
+            res["notice"] = "Deterministic extractive outline built directly from your transcript."
             return res
 
         style_key = (tone or "Conversational").strip()
@@ -76,6 +95,7 @@ class ContentRepurposerAgent(BaseAgent):
             prompt = f"""
 Source Episode: "{source_episode or 'Podcast Session'}"
 Writing Style: {style_key} ({style_desc})
+Draft length: {length}. Adjust drafts to that length and the amount of source material.
 Optional CTA: "{cta or 'Share your perspective in the replies.'}"
 
 <source_transcript>
@@ -83,7 +103,7 @@ Optional CTA: "{cta or 'Share your perspective in the replies.'}"
 </source_transcript>
 
 Return a JSON object with exact keys:
-- "linkedin_post": (string) ~180-240 word draft post faithful to <source_transcript>.
+- "linkedin_post": (string) draft post faithful to <source_transcript>.
 - "twitter_thread": (list of 4-5 strings) Social media thread faithful to <source_transcript>.
 - "newsletter": (string) Newsletter section with Subject line, core insight, and 3 takeaways grounded in the transcript.
 - "linkedin_carousel": (list of 5 dicts with "slide_number", "title", "content") Carousel outline grounded in the transcript.
@@ -101,7 +121,7 @@ Return a JSON object with exact keys:
                 if lines and lines[-1].startswith("```"):
                     lines = lines[:-1]
                 cleaned = "\n".join(lines).strip()
-            parsed = json.loads(cleaned)
+            parsed = Drafts.model_validate_json(cleaned).model_dump()
             parsed["source_passage"] = cleaned_source
             parsed["style"] = style_key
             parsed["source_episode"] = source_episode or "Transcript Session"
@@ -109,18 +129,8 @@ Return a JSON object with exact keys:
             parsed["is_sample"] = False
             parsed["notice"] = "Live Gemini editorial repurposing grounded in your source passage."
             return parsed
-        except Exception as exc:
-            res = self._build_deterministic_drafts(
-                transcript_text=cleaned_source,
-                tone=tone,
-                cta=cta,
-                source_episode=source_episode,
-            )
-            res["execution_mode"] = "deterministic"
-            res["is_sample"] = False
-            res["llm_error"] = str(exc)
-            res["notice"] = f"Live Gemini call failed ({exc}); generated faithful extractive drafts from your source passage instead."
-            return res
+        except ValidationError:
+            raise GeminiError("Gemini returned an incomplete draft. Try again or draft locally.") from None
 
     def _build_deterministic_drafts(
         self,
@@ -128,6 +138,7 @@ Return a JSON object with exact keys:
         tone: str,
         cta: Optional[str],
         source_episode: Optional[str],
+        length: str = "standard",
     ) -> Dict[str, Any]:
         # Strip inline timestamps like [00:01:24] for clean prose extraction
         clean_prose = re.sub(r"\[\d{1,2}:\d{2}(?::\d{2})?\]\s*", "", transcript_text).strip()
@@ -138,6 +149,7 @@ Return a JSON object with exact keys:
         # Remove leading speaker prefixes for cleaner bullets while keeping exact quote attribution option
         points = [re.sub(r"^[A-Za-z0-9 ._-]{2,28}:\s+", "", s).strip() for s in raw_sentences]
         lead = points[0]
+        point_limit = {"brief": 2, "standard": 4, "expanded": 6}.get(length, 4)
         p2 = points[1] if len(points) > 1 else lead
         p3 = points[2] if len(points) > 2 else p2
         p4 = points[3] if len(points) > 3 else p3
@@ -147,7 +159,7 @@ Return a JSON object with exact keys:
         cta_line = (cta or "What stands out most to you from this point?").strip()
 
         if style.lower() == "analytical":
-            opener = f"Three concrete takeaways from {ep_label}:\n\n{lead}"
+            opener = f"Notes from {ep_label}:\n\n{lead}"
         elif style.lower() == "story-driven":
             opener = f"A moment worth pausing on from {ep_label}:\n\n\"{lead}\""
         elif style.lower() == "punchy":
@@ -157,20 +169,19 @@ Return a JSON object with exact keys:
         else:
             opener = f"Something we discussed in {ep_label} stuck with me:\n\n{lead}"
 
-        bullet_list = [p for p in dict.fromkeys(points[:4]) if p]
+        bullet_list = [p for p in dict.fromkeys(points[1:point_limit]) if p and p != lead]
         formatted_bullets = "\n".join(f"• {b}" for b in bullet_list)
 
         linkedin_post = (
             f"{opener}\n\n"
-            f"From the conversation:\n"
-            f"{formatted_bullets}\n\n"
-            f"{cta_line}"
+            + (f"From the conversation:\n{formatted_bullets}\n\n" if bullet_list else "")
+            + cta_line
         )
 
         twitter_thread: List[str] = [
             f"A thread from {ep_label} ({style} edit):\n\n{lead[:220]}",
         ]
-        for idx, pt in enumerate(bullet_list[1:4], start=1):
+        for idx, pt in enumerate(bullet_list, start=1):
             twitter_thread.append(f"{idx}/ {pt[:260]}")
         twitter_thread.append(f"End of notes from {ep_label}.\n\n{cta_line}")
 
@@ -186,9 +197,8 @@ Return a JSON object with exact keys:
             f"Subject: Notes from {ep_label}\n\n"
             f"Here is a focused passage from {ep_label} that deserves a closer read:\n\n"
             f"\"{lead}\"\n\n"
-            f"Key points directly from the conversation:\n"
-            f"{formatted_bullets}\n\n"
-            f"Question for readers: {cta_line}"
+            + (f"Key points directly from the conversation:\n{formatted_bullets}\n\n" if bullet_list else "")
+            + f"Question for readers: {cta_line}"
         )
 
         short_caption = f"{lead[:150]} — From {ep_label}. {cta_line}"

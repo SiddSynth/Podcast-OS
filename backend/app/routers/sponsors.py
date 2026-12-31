@@ -31,7 +31,7 @@ def generate_sponsor_outreach(payload: schemas.SponsorOutreachInput, db: Session
                 latency_ms=latency,
                 token_count=agent.last_token_count,
                 api_cost=None,
-                meta_data={"brand": payload.brand_name},
+                meta_data=None,
             )
         )
         db.commit()

@@ -4,52 +4,34 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Star, Copy, Check, Pencil, Plus } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useEpisode } from "@/lib/episodeContext";
 
 const CATEGORIES = ["All", "Prepare", "Cutting Room", "Repurpose", "Partnerships", "Production"];
 
-const FALLBACK_PROMPTS = [
-  {
-    id: 1,
-    title: "Source-Grounded Guest Brief",
-    prompt_text:
-      "Summarize verified milestones from the retrieved sources, list 3 open questions where evidence is thin, and propose 5 non-obvious discussion angles.",
-    category: "Prepare",
-    tags: "Research,Verification",
-    is_favorite: true,
-  },
-  {
-    id: 2,
-    title: "Standalone Clip Audit",
-    prompt_text:
-      "Check whether this transcript excerpt makes sense to someone who has not heard the episode. Flag any pronoun or context gaps that need a 2-second setup card.",
-    category: "Cutting Room",
-    tags: "Clips,Clarity",
-    is_favorite: true,
-  },
-  {
-    id: 3,
-    title: "Analytical Newsletter Digest",
-    prompt_text:
-      "Extract the central trade-off from this transcript passage into a 250-word newsletter note without inventing statistics or anecdotes.",
-    category: "Repurpose",
-    tags: "Newsletter,Faithful",
-    is_favorite: true,
-  },
-  {
-    id: 4,
-    title: "Qualitative Sponsor Alignment Pitch",
-    prompt_text:
-      "Draft a short, respectful partnership note linking the upcoming episode's topic to the brand's product without inventing audience demographics or guarantees.",
-    category: "Partnerships",
-    tags: "Sponsors,Outreach",
-    is_favorite: false,
-  },
-];
+interface Prompt {
+  id: number;
+  title: string;
+  prompt_text: string;
+  category: string;
+  tags?: string;
+  is_favorite: boolean;
+}
+
+interface PromptFilter {
+  category: string;
+  favoritesOnly: boolean;
+}
 
 export default function PromptLibraryPage() {
-  const [prompts, setPrompts] = useState<any[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState("All");
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const { health } = useEpisode();
+  const canWrite = health.runtime === "private" && health.reachable;
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState<PromptFilter>({ category: "All", favoritesOnly: false });
+  const [result, setResult] = useState<{ filter: PromptFilter; prompts?: Prompt[]; error?: string }>();
+  const [revision, setRevision] = useState(0);
+  const currentResult = result?.filter === filter ? result : undefined;
+  const { category: selectedCategory, favoritesOnly } = filter;
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [copiedId, setCopiedId] = useState<number | null>(null);
@@ -58,86 +40,69 @@ export default function PromptLibraryPage() {
   const [newCategory, setNewCategory] = useState("Prepare");
   const [newText, setNewText] = useState("");
 
-  const loadPrompts = async () => {
-    try {
-      const params = new URLSearchParams();
-      if (selectedCategory !== "All") params.set("category", selectedCategory);
-      if (favoritesOnly) params.set("favorite_only", "true");
-      const query = params.toString() ? `?${params.toString()}` : "";
-      const data = await apiFetch<any[]>(`/prompts${query}`);
-      setPrompts(data);
-    } catch {
-      let filtered = [...FALLBACK_PROMPTS];
-      if (selectedCategory !== "All") filtered = filtered.filter((p) => p.category === selectedCategory);
-      if (favoritesOnly) filtered = filtered.filter((p) => p.is_favorite);
-      setPrompts(filtered);
-    }
-  };
-
   useEffect(() => {
-    loadPrompts();
-  }, [selectedCategory, favoritesOnly]);
+    const request = new AbortController();
+    const params = new URLSearchParams();
+    if (filter.category !== "All") params.set("category", filter.category);
+    if (filter.favoritesOnly) params.set("favorite_only", "true");
+    const query = params.size ? `?${params}` : "";
+    apiFetch<Prompt[]>(`/prompts${query}`, { signal: request.signal }).then((prompts) => {
+      if (!request.signal.aborted) setResult({ filter, prompts });
+    }, (err: unknown) => {
+      if (!request.signal.aborted) {
+        setResult({ filter, error: err instanceof Error ? err.message : "Could not load prompts." });
+      }
+    });
+    return () => request.abort();
+  }, [filter, revision]);
 
-  const toggleFavorite = async (id: number) => {
+  async function writePrompt(path: string, method: string, body?: string) {
+    setBusy(true);
+    setNotice("");
     try {
-      await apiFetch(`/prompts/${id}/favorite`, { method: "PUT" });
-    } catch {}
-    setPrompts((prev) => prev.map((p) => (p.id === id ? { ...p, is_favorite: !p.is_favorite } : p)));
-  };
+      await apiFetch(path, { method, body });
+      setRevision((value) => value + 1);
+      return true;
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not save prompt.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const toggleFavorite = (id: number) => writePrompt("/prompts/" + id + "/favorite", "PUT");
 
   const saveEdit = async (id: number) => {
-    if (!editDraft.trim()) return;
-    try {
-      await apiFetch(`/prompts/${id}`, {
-        method: "PUT",
-        body: JSON.stringify({ prompt_text: editDraft.trim() }),
-      });
-    } catch {}
-    setPrompts((prev) => prev.map((p) => (p.id === id ? { ...p, prompt_text: editDraft.trim() } : p)));
-    setEditingId(null);
+    if (editDraft.trim() && await writePrompt("/prompts/" + id, "PUT", JSON.stringify({ prompt_text: editDraft.trim() }))) {
+      setEditingId(null);
+    }
   };
 
   const createPrompt = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newText.trim()) return;
-    try {
-      const created = await apiFetch<any>("/prompts", {
-        method: "POST",
-        body: JSON.stringify({
-          title: newTitle.trim(),
-          category: newCategory,
-          prompt_text: newText.trim(),
-          is_favorite: false,
-        }),
-      });
-      setPrompts((prev) => [created, ...prev]);
-    } catch {
-      setPrompts((prev) => [
-        {
-          id: Date.now(),
-          title: newTitle.trim(),
-          category: newCategory,
-          prompt_text: newText.trim(),
-          tags: "",
-          is_favorite: false,
-        },
-        ...prev,
-      ]);
+    if (await writePrompt("/prompts", "POST", JSON.stringify({
+      title: newTitle.trim(), category: newCategory, prompt_text: newText.trim(), is_favorite: false,
+    }))) {
+      setNewTitle("");
+      setNewText("");
+      setShowNewForm(false);
     }
-    setNewTitle("");
-    setNewText("");
-    setShowNewForm(false);
   };
 
   const taskRoute = (cat: string) => {
     if (cat === "Prepare") return "/prepare";
     if (cat === "Cutting Room") return "/cutting-room";
     if (cat === "Partnerships") return "/partnerships";
+    if (cat === "Production") return "/";
     return "/repurpose";
   };
 
   return (
     <div className="space-y-6 pb-12">
+      {notice && <p role="alert">{notice}</p>}
+      {currentResult?.error && <p role="alert">{currentResult.error}</p>}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-[#232326]">Prompt Library</h1>
@@ -148,6 +113,7 @@ export default function PromptLibraryPage() {
 
         <button
           type="button"
+          disabled={!canWrite || busy}
           onClick={() => setShowNewForm((prev) => !prev)}
           className="btn-pink px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
         >
@@ -164,10 +130,12 @@ export default function PromptLibraryPage() {
               required
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
+              aria-label="Prompt title"
               placeholder="Prompt title"
               className="px-3 py-2 rounded-lg border border-[#E2E2E8] bg-[#F4F4F6] text-sm"
             />
             <select
+              aria-label="Prompt category"
               value={newCategory}
               onChange={(e) => setNewCategory(e.target.value)}
               className="px-3 py-2 rounded-lg border border-[#E2E2E8] bg-[#F4F4F6] text-sm"
@@ -182,6 +150,7 @@ export default function PromptLibraryPage() {
             required
             value={newText}
             onChange={(e) => setNewText(e.target.value)}
+            aria-label="Prompt instruction"
             placeholder="Write your prompt instruction..."
             className="w-full p-3 rounded-lg border border-[#E2E2E8] bg-[#F4F4F6] text-sm"
           />
@@ -189,7 +158,7 @@ export default function PromptLibraryPage() {
             <button type="button" onClick={() => setShowNewForm(false)} className="btn-surface px-3 py-1.5 rounded-lg text-xs">
               Cancel
             </button>
-            <button type="submit" className="btn-pink px-4 py-1.5 rounded-lg text-xs">
+            <button type="submit" disabled={busy} className="btn-pink px-4 py-1.5 rounded-lg text-xs">
               Save Prompt
             </button>
           </div>
@@ -203,7 +172,9 @@ export default function PromptLibraryPage() {
             <button
               key={c}
               type="button"
-              onClick={() => setSelectedCategory(c)}
+              disabled={busy}
+              aria-pressed={selectedCategory === c}
+              onClick={() => { if (c !== selectedCategory) setFilter({ ...filter, category: c }); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border ${
                 selectedCategory === c
                   ? "bg-[#232326] text-[#FFFFFF] border-[#232326]"
@@ -217,7 +188,9 @@ export default function PromptLibraryPage() {
 
         <button
           type="button"
-          onClick={() => setFavoritesOnly(!favoritesOnly)}
+          disabled={busy}
+          onClick={() => setFilter({ ...filter, favoritesOnly: !favoritesOnly })}
+          aria-pressed={favoritesOnly}
           className={`px-3 py-1.5 rounded-lg text-xs font-medium border inline-flex items-center gap-1.5 ${
             favoritesOnly
               ? "bg-[#FFF1EC] border-[#FFD3C4] text-[#A83812]"
@@ -230,8 +203,9 @@ export default function PromptLibraryPage() {
       </div>
 
       {/* Prompt Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {prompts.map((p) => (
+      {!currentResult && <p role="status" className="text-sm text-[#686872]">Loading prompts…</p>}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4" aria-busy={!currentResult}>
+        {currentResult?.prompts?.map((p) => (
           <div key={p.id} className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-5 flex flex-col justify-between space-y-4">
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -240,8 +214,10 @@ export default function PromptLibraryPage() {
                 </span>
                 <button
                   type="button"
+                  disabled={!canWrite || busy}
                   onClick={() => toggleFavorite(p.id)}
                   aria-label="Toggle bookmark"
+                  aria-pressed={p.is_favorite}
                   className={p.is_favorite ? "text-[#FF8257]" : "text-[#686872]"}
                 >
                   <Star className="w-4 h-4" fill={p.is_favorite ? "currentColor" : "none"} />
@@ -255,6 +231,7 @@ export default function PromptLibraryPage() {
                   <textarea
                     rows={3}
                     value={editDraft}
+                    aria-label="Edit prompt text"
                     onChange={(e) => setEditDraft(e.target.value)}
                     className="w-full p-2.5 rounded-lg border border-[#E2E2E8] bg-[#F4F4F6] text-xs"
                   />
@@ -262,7 +239,7 @@ export default function PromptLibraryPage() {
                     <button type="button" onClick={() => setEditingId(null)} className="text-xs text-[#686872]">
                       Cancel
                     </button>
-                    <button type="button" onClick={() => saveEdit(p.id)} className="btn-pink px-3 py-1 rounded text-xs">
+                    <button type="button" disabled={busy} onClick={() => saveEdit(p.id)} className="btn-pink px-3 py-1 rounded text-xs">
                       Save
                     </button>
                   </div>
@@ -278,10 +255,14 @@ export default function PromptLibraryPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(p.prompt_text);
-                    setCopiedId(p.id);
-                    setTimeout(() => setCopiedId(null), 1800);
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(p.prompt_text);
+                      setCopiedId(p.id);
+                      setTimeout(() => setCopiedId(null), 1800);
+                    } catch {
+                      setNotice("Clipboard unavailable. Copy the prompt text manually.");
+                    }
                   }}
                   className="btn-surface px-2.5 py-1 rounded-lg text-xs inline-flex items-center gap-1"
                 >
@@ -290,6 +271,7 @@ export default function PromptLibraryPage() {
                 </button>
                 <button
                   type="button"
+                  disabled={!canWrite || busy}
                   onClick={() => {
                     setEditingId(p.id);
                     setEditDraft(p.prompt_text);
@@ -301,8 +283,8 @@ export default function PromptLibraryPage() {
                 </button>
               </div>
 
-              <Link href={taskRoute(p.category)} className="text-xs font-semibold text-[#F43F85] hover:underline">
-                Open {p.category} →
+              <Link href={taskRoute(p.category)} className="text-xs font-semibold text-[#B8205A] hover:underline">
+                Open {p.category === "Production" ? "Studio" : p.category} →
               </Link>
             </div>
           </div>

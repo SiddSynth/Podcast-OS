@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Copy, Check, Download, AlertTriangle, FileText } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { Copy, Check, Download, AlertTriangle } from "lucide-react";
 import { useEpisode } from "@/lib/episodeContext";
 import { apiFetch } from "@/lib/api";
-import { CURATED_DEMO_EPISODE } from "@/lib/curatedDemo";
+import { CURATED_DEMO_EPISODE, EpisodeSession } from "@/lib/curatedDemo";
 import { ModeBadge } from "./ModeBadge";
+import { handleTabKeys, TabPanels, tabProps } from "@/lib/tabKeyboard";
 
 const WRITING_STYLES = [
   { id: "Conversational", desc: "Warm, direct, natural editorial voice" },
@@ -15,26 +16,69 @@ const WRITING_STYLES = [
   { id: "Educational", desc: "Step-by-step teaching distinctions" },
 ];
 
+const DRAFT_FORMATS = [
+  { id: "linkedin", label: "LinkedIn Post" },
+  { id: "thread", label: "Social Thread" },
+  { id: "newsletter", label: "Newsletter" },
+  { id: "carousel", label: "Carousel Outline" },
+  { id: "caption", label: "Short Caption" },
+] as const;
+
+
+interface Drafts {
+  episode_id?: number;
+  execution_mode: string;
+  source_episode: string;
+  source_passage: string;
+  style: string;
+  notice?: string;
+  linkedin_post: string;
+  twitter_thread: string[];
+  newsletter: string;
+  linkedin_carousel: { slide_number: number; title: string; content: string }[];
+  short_caption: string;
+}
+
+
 export function RepurposeWorkspace() {
-  const { activeEpisode, repurposeSourceText, setRepurposeSourceText } = useEpisode();
+  const { activeEpisode, applyEpisodeUpdate, repurposeSourceText, setRepurposeSourceText, health } = useEpisode();
+  const publicDemo = health.runtime === "public-demo";
+  const [useGemini, setUseGemini] = useState(false);
+  const [saveNotice, setSaveNotice] = useState("");
   const [sourceText, setSourceText] = useState("");
+  const [length, setLength] = useState("standard");
   const [style, setStyle] = useState("Conversational");
   const [cta, setCta] = useState("What trade-offs have you run into here?");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<any | null>(null);
-  const [activeFormat, setActiveFormat] = useState<"linkedin" | "thread" | "newsletter" | "carousel" | "caption">("linkedin");
+  const [drafts, setDrafts] = useState<Drafts | null>(null);
+  const [activeFormat, setActiveFormat] = useState<typeof DRAFT_FORMATS[number]["id"]>("linkedin");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  const initialized = useRef<number | string | null>(null);
   useEffect(() => {
     if (repurposeSourceText) {
+      initialized.current = activeEpisode?.id ?? null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Consume a source passed from Cutting Room.
       setSourceText(repurposeSourceText);
-    } else if (activeEpisode?.shortlisted_clips_json?.length) {
-      setSourceText(activeEpisode.shortlisted_clips_json[0].original_excerpt);
-    } else if (activeEpisode?.clips_json?.length) {
-      setSourceText(activeEpisode.clips_json[0].original_excerpt);
+      setDrafts(null);
+      setRepurposeSourceText("");
+      return;
     }
-  }, [repurposeSourceText, activeEpisode]);
+    if (!activeEpisode || initialized.current === activeEpisode.id) return;
+    initialized.current = activeEpisode.id;
+    const saved = activeEpisode.repurposed_drafts_json;
+    if (saved?.source_passage) {
+      const restored = saved as unknown as Drafts;
+      setDrafts(restored);
+      setSourceText(restored.source_passage);
+      return;
+    }
+    setDrafts(null);
+    const firstClip = activeEpisode.shortlisted_clips_json?.[0] ?? activeEpisode.clips_json?.[0];
+    setSourceText(firstClip?.original_excerpt ?? "");
+  }, [repurposeSourceText, activeEpisode, setRepurposeSourceText]);
+
 
   const generateDrafts = async (e?: React.FormEvent, useDemo = false) => {
     if (e) e.preventDefault();
@@ -43,57 +87,54 @@ export function RepurposeWorkspace() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await apiFetch<any>("/content/repurpose", {
-        method: "POST",
-        body: JSON.stringify({
-          transcript_text: useDemo ? CURATED_DEMO_EPISODE.clips_json![0].original_excerpt : sourceText.trim(),
-          tone: style,
-          cta: cta.trim() || undefined,
-          source_episode: activeEpisode?.title || (useDemo ? CURATED_DEMO_EPISODE.title : undefined),
-          use_demo: useDemo,
-        }),
-      });
-      setDrafts(res);
-      if (useDemo && res.source_passage) {
-        setSourceText(res.source_passage);
+      const clip = CURATED_DEMO_EPISODE.clips_json?.find((item) => item.original_excerpt === sourceText);
+      if (publicDemo && !useDemo && !clip) {
+        throw new Error("Choose an excerpt from the fictional episode.");
       }
+      const body = publicDemo ? { use_demo: true, sample_clip_id: useDemo ? undefined : clip?.id } : {
+        transcript_text: useDemo ? "" : sourceText.trim(),
+        tone: style,
+        length,
+        cta: cta.trim() || undefined,
+        source_episode: activeEpisode?.title,
+        use_demo: useDemo,
+        use_gemini: useGemini && !useDemo,
+      };
+      const res = await apiFetch<Drafts>("/content/repurpose", { method: "POST", body: JSON.stringify(body) });
+      setDrafts({ ...res, episode_id: typeof activeEpisode?.id === "number" ? activeEpisode.id : undefined });
+      if (useDemo) setSourceText(res.source_passage);
+      setSaveNotice("");
     } catch (err) {
-      if (useDemo) {
-        const clip = CURATED_DEMO_EPISODE.clips_json![0];
-        setSourceText(clip.original_excerpt);
-        setDrafts({
-          execution_mode: "demo",
-          source_passage: clip.original_excerpt,
-          source_episode: CURATED_DEMO_EPISODE.title,
-          style,
-          notice: "Curated offline demo draft grounded in Ep. 014 (Maya Nair).",
-          linkedin_post: clip.social_copy.linkedin,
-          twitter_thread: [
-            `Notes from ${CURATED_DEMO_EPISODE.title}:`,
-            clip.suggested_hook,
-            `"${clip.original_excerpt.slice(0, 220)}"`,
-            cta,
-          ],
-          newsletter: `Subject: Why room reflections matter more than mic specs\n\nPassage from Ep. 014:\n"${clip.original_excerpt}"\n\nTakeaway: Fix room reflections with a moving blanket and dynamic mic before upgrading hardware.`,
-          linkedin_carousel: [
-            { slide_number: 1, title: "The Bedroom Mic Trap", content: clip.suggested_hook },
-            { slide_number: 2, title: "What a Condenser Captures", content: "Bright condensers in bare concrete rooms record drywall reflections in high resolution." },
-            { slide_number: 3, title: "Practical Fix", content: "Pair a $90 dynamic mic with a heavy moving blanket behind the speaker." },
-          ],
-          short_caption: clip.social_copy.short_caption,
-        });
-      } else {
-        setErrorMsg(err instanceof Error ? err.message : "Could not generate drafts. Check backend connection.");
-      }
+      setErrorMsg(err instanceof Error ? err.message : "Could not generate drafts.");
     } finally {
+      setUseGemini(false);
       setLoading(false);
     }
   };
 
-  const copyDraft = (txt: string, key: string) => {
-    navigator.clipboard.writeText(txt);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1800);
+  const copyDraft = async (txt: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      setErrorMsg("Clipboard unavailable. Download the draft or copy the text manually.");
+    }
+  };
+
+  const saveDrafts = async () => {
+    if (!drafts || drafts.episode_id !== activeEpisode?.id || typeof activeEpisode?.id !== "number") return;
+    setSaveNotice("");
+    setErrorMsg(null);
+    try {
+      const updated = await apiFetch<EpisodeSession>("/episodes/" + activeEpisode.id, {
+        method: "PATCH", body: JSON.stringify({ repurposed_drafts_json: drafts }),
+      });
+      applyEpisodeUpdate(updated);
+      setSaveNotice("Drafts saved to this episode.");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not save drafts.");
+    }
   };
 
   const downloadDraftTxt = () => {
@@ -113,6 +154,9 @@ export function RepurposeWorkspace() {
       "",
       "=== NEWSLETTER ===",
       drafts.newsletter || "",
+      "",
+      "=== LINKEDIN CAROUSEL ===",
+      ...drafts.linkedin_carousel.map((slide) => slide.title + "\n" + slide.content),
       "",
       "=== SHORT-FORM CAPTION ===",
       drafts.short_caption || "",
@@ -188,6 +232,8 @@ export function RepurposeWorkspace() {
             id="rep-source"
             rows={4}
             required
+            readOnly={publicDemo}
+            aria-label="Source transcript passage"
             value={sourceText}
             onChange={(e) => setSourceText(e.target.value)}
             placeholder="Paste a transcript excerpt or select a clip from the Cutting Room..."
@@ -203,6 +249,8 @@ export function RepurposeWorkspace() {
                 <button
                   key={s.id}
                   type="button"
+                  disabled={publicDemo}
+                  aria-pressed={style === s.id}
                   onClick={() => setStyle(s.id)}
                   title={s.desc}
                   className={`px-3 py-1.5 rounded-lg text-xs border transition-colors ${
@@ -224,6 +272,7 @@ export function RepurposeWorkspace() {
             <input
               id="rep-cta"
               type="text"
+              disabled={publicDemo}
               value={cta}
               onChange={(e) => setCta(e.target.value)}
               className="w-full px-3 py-2 rounded-lg border border-[#E2E2E8] bg-[#F4F4F6] text-xs"
@@ -240,11 +289,25 @@ export function RepurposeWorkspace() {
             </button>
           </div>
         </div>
+        {!publicDemo && <label className="block text-sm">Draft length
+          <select value={length} onChange={(e) => setLength(e.target.value)} className="block rounded-lg border p-2">
+            <option value="brief">Brief</option><option value="standard">Standard</option><option value="expanded">Expanded</option>
+          </select>
+        </label>}
+        {!publicDemo && <label className="block text-xs text-[#686872]">
+          <input type="checkbox" className="mr-2" checked={useGemini} onChange={(e) => setUseGemini(e.target.checked)} />
+          Send up to 9,000 characters from this passage, its episode title, style, length and call to action to Google Gemini for this draft.
+          Keep sensitive material in local mode, especially when using unpaid Gemini.
+        </label>}
+        {publicDemo && <p className="text-xs text-[#686872]">Open the private installation to draft from your own transcript.</p>}
       </form>
 
+      <p role="status" className="sr-only">
+        {loading ? "Creating drafts." : drafts && !errorMsg ? "Drafts ready." : ""}
+      </p>
       {errorMsg && (
         <div className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div role="alert" className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
@@ -273,20 +336,13 @@ export function RepurposeWorkspace() {
           {/* Right: Editable Format Workspace */}
           <section className="lg:col-span-8 bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E2E8] pb-3">
-              <div role="tablist" aria-label="Content formats" className="flex items-center gap-1 overflow-x-auto text-xs">
-                {[
-                  { id: "linkedin", label: "LinkedIn Post" },
-                  { id: "thread", label: "Social Thread" },
-                  { id: "newsletter", label: "Newsletter" },
-                  { id: "carousel", label: "Carousel Outline" },
-                  { id: "caption", label: "Short Caption" },
-                ].map((f) => (
+              <div role="tablist" onKeyDown={handleTabKeys} aria-label="Content formats" className="flex items-center gap-1 overflow-x-auto text-xs">
+                {DRAFT_FORMATS.map((f) => (
                   <button
                     key={f.id}
                     type="button"
-                    role="tab"
-                    aria-selected={activeFormat === f.id}
-                    onClick={() => setActiveFormat(f.id as any)}
+                    {...tabProps("draft-format", f.id, activeFormat)}
+                    onClick={() => setActiveFormat(f.id)}
                     className={`px-3 py-1.5 whitespace-nowrap font-medium ${
                       activeFormat === f.id ? "text-[#232326]" : "text-[#686872]"
                     }`}
@@ -296,6 +352,9 @@ export function RepurposeWorkspace() {
                 ))}
               </div>
 
+              {!publicDemo && drafts.episode_id === activeEpisode?.id && typeof activeEpisode?.id === "number" &&
+                <button type="button" className="btn-surface px-3 py-2 rounded-xl" onClick={saveDrafts}>Save drafts to episode</button>}
+              <p role="status" className={saveNotice ? "text-xs" : "sr-only"}>{saveNotice}</p>
               <button
                 type="button"
                 onClick={downloadDraftTxt}
@@ -306,6 +365,7 @@ export function RepurposeWorkspace() {
               </button>
             </div>
 
+            <TabPanels group="draft-format" tabs={DRAFT_FORMATS.map((format) => format.id)} selected={activeFormat} focusable>
             {activeFormat === "linkedin" && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
@@ -313,7 +373,7 @@ export function RepurposeWorkspace() {
                   <button
                     type="button"
                     onClick={() => copyDraft(drafts.linkedin_post || "", "li")}
-                    className="text-[#F43F85] font-medium inline-flex items-center gap-1"
+                    className="text-[#B8205A] font-medium inline-flex items-center gap-1"
                   >
                     {copiedKey === "li" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedKey === "li" ? "Copied" : "Copy"}</span>
@@ -321,6 +381,7 @@ export function RepurposeWorkspace() {
                 </div>
                 <textarea
                   rows={10}
+                  aria-label="LinkedIn draft"
                   value={drafts.linkedin_post || ""}
                   onChange={(e) => setDrafts({ ...drafts, linkedin_post: e.target.value })}
                   className="w-full p-4 rounded-xl border border-[#E2E2E8] bg-[#F4F4F6] text-sm text-[#232326] leading-relaxed"
@@ -335,7 +396,7 @@ export function RepurposeWorkspace() {
                   <button
                     type="button"
                     onClick={() => copyDraft((drafts.twitter_thread || []).join("\n\n---\n\n"), "th")}
-                    className="text-[#F43F85] font-medium inline-flex items-center gap-1"
+                    className="text-[#B8205A] font-medium inline-flex items-center gap-1"
                   >
                     {copiedKey === "th" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedKey === "th" ? "Copied Thread" : "Copy Thread"}</span>
@@ -346,13 +407,14 @@ export function RepurposeWorkspace() {
                     <span className="text-[11px] font-mono text-[#686872]">Post {idx + 1}</span>
                     <textarea
                       rows={2}
+                      aria-label={"Thread post " + (idx + 1)}
                       value={post}
                       onChange={(e) => {
                         const updated = [...(drafts.twitter_thread || [])];
                         updated[idx] = e.target.value;
                         setDrafts({ ...drafts, twitter_thread: updated });
                       }}
-                      className="w-full bg-transparent text-sm text-[#232326] focus:outline-none resize-none"
+                      className="w-full bg-transparent text-sm text-[#232326] resize-none"
                     />
                   </div>
                 ))}
@@ -366,7 +428,7 @@ export function RepurposeWorkspace() {
                   <button
                     type="button"
                     onClick={() => copyDraft(drafts.newsletter || "", "nl")}
-                    className="text-[#F43F85] font-medium inline-flex items-center gap-1"
+                    className="text-[#B8205A] font-medium inline-flex items-center gap-1"
                   >
                     {copiedKey === "nl" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedKey === "nl" ? "Copied" : "Copy"}</span>
@@ -374,6 +436,7 @@ export function RepurposeWorkspace() {
                 </div>
                 <textarea
                   rows={10}
+                  aria-label="Newsletter draft"
                   value={drafts.newsletter || ""}
                   onChange={(e) => setDrafts({ ...drafts, newsletter: e.target.value })}
                   className="w-full p-4 rounded-xl border border-[#E2E2E8] bg-[#F4F4F6] text-sm text-[#232326] leading-relaxed"
@@ -390,25 +453,31 @@ export function RepurposeWorkspace() {
                     onClick={() =>
                       copyDraft(
                         (drafts.linkedin_carousel || [])
-                          .map((s: any) => `Slide ${s.slide_number}: ${s.title}\n${s.content}`)
+                          .map((s) => `Slide ${s.slide_number}: ${s.title}\n${s.content}`)
                           .join("\n\n"),
                         "car"
                       )
                     }
-                    className="text-[#F43F85] font-medium inline-flex items-center gap-1"
+                    className="text-[#B8205A] font-medium inline-flex items-center gap-1"
                   >
                     {copiedKey === "car" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedKey === "car" ? "Copied" : "Copy Outline"}</span>
                   </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {(drafts.linkedin_carousel || []).map((slide: any, i: number) => (
+                  {(drafts.linkedin_carousel || []).map((slide, i: number) => (
                     <div key={i} className="p-4 rounded-xl bg-[#F4F4F6] border border-[#E2E2E8] space-y-2">
                       <span className="text-[11px] font-mono text-[#A83812] bg-[#FFF1EC] px-2 py-0.5 rounded">
                         Slide {slide.slide_number}
                       </span>
-                      <h4 className="font-heading text-sm font-bold text-[#232326]">{slide.title}</h4>
-                      <p className="text-xs text-[#686872] leading-relaxed">{slide.content}</p>
+                      <input aria-label={"Slide " + slide.slide_number + " title"} value={slide.title}
+                        onChange={(event) => setDrafts({ ...drafts, linkedin_carousel: drafts.linkedin_carousel.map((row, index) =>
+                          index === i ? { ...row, title: event.target.value } : row) })}
+                        className="w-full rounded border p-2 text-sm" />
+                      <textarea aria-label={"Slide " + slide.slide_number + " content"} value={slide.content}
+                        onChange={(event) => setDrafts({ ...drafts, linkedin_carousel: drafts.linkedin_carousel.map((row, index) =>
+                          index === i ? { ...row, content: event.target.value } : row) })}
+                        className="w-full rounded border p-2 text-sm" />
                     </div>
                   ))}
                 </div>
@@ -422,7 +491,7 @@ export function RepurposeWorkspace() {
                   <button
                     type="button"
                     onClick={() => copyDraft(drafts.short_caption || "", "sc")}
-                    className="text-[#F43F85] font-medium inline-flex items-center gap-1"
+                    className="text-[#B8205A] font-medium inline-flex items-center gap-1"
                   >
                     {copiedKey === "sc" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedKey === "sc" ? "Copied" : "Copy"}</span>
@@ -430,12 +499,14 @@ export function RepurposeWorkspace() {
                 </div>
                 <textarea
                   rows={5}
+                  aria-label="Short-form video caption"
                   value={drafts.short_caption || ""}
                   onChange={(e) => setDrafts({ ...drafts, short_caption: e.target.value })}
                   className="w-full p-4 rounded-xl border border-[#E2E2E8] bg-[#F4F4F6] text-sm text-[#232326]"
                 />
               </div>
             )}
+            </TabPanels>
           </section>
         </div>
       )}

@@ -1,7 +1,7 @@
 import argparse
 import json
 from backend.app.agents.guest_researcher import GuestResearcherAgent
-from backend.app.agents.podcast_gpt import PodcastGPTAgent
+from backend.app.agents.podcast_gpt import sample_sources, search_sources
 from backend.app.agents.shorts_finder import ShortsFinderAgent
 from backend.app.agents.repurposer import ContentRepurposerAgent
 from backend.app.agents.sponsor_outreach import SponsorOutreachAgent
@@ -16,7 +16,7 @@ def main():
     p_research.add_argument("--company", default=None, help="Organization or company")
     p_research.add_argument("--demo", action="store_true", help="Load fictional demo dossier")
 
-    p_query = subparsers.add_parser("query", help="Search indexed transcripts via ChromaDB")
+    p_query = subparsers.add_parser("query", help="Search the bundled fictional transcripts")
     p_query.add_argument("--q", required=True, help="Search query")
 
     p_shorts = subparsers.add_parser("shorts", help="Identify clip candidates in transcript")
@@ -43,8 +43,7 @@ def main():
         result = agent.run(name=args.name, company=args.company, use_demo=args.demo)
         print(json.dumps(result, indent=2))
     elif args.command == "query":
-        agent = PodcastGPTAgent()
-        result = agent.search_and_chat(query=args.q)
+        result = search_sources(args.q, sample_sources(), demo=True)
         print(json.dumps(result, indent=2))
     elif args.command == "shorts":
         text = args.text

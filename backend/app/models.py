@@ -1,5 +1,5 @@
 import datetime
-from sqlalchemy import Column, Integer, String, DateTime, Text, Boolean, ForeignKey, Float, JSON
+from sqlalchemy import Column, Integer, String, DateTime, Text, Boolean, ForeignKey, Float, JSON, LargeBinary
 from sqlalchemy.orm import relationship
 from backend.app.database import Base
 
@@ -109,6 +109,13 @@ class Document(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     kb = relationship("KnowledgeBase", back_populates="documents")
+
+
+class DocumentSource(Base):
+    __tablename__ = "document_sources"
+    document_id = Column(Integer, ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True)
+    raw_bytes = Column(LargeBinary, nullable=False)
+    extracted_text = Column(Text, nullable=False)
 
 
 class Prompt(Base):

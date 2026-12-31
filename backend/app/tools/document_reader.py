@@ -1,15 +1,23 @@
 import csv
 from pypdf import PdfReader
+from docx import Document
+from backend.app.agents.transcript_parser import MAX_TRANSCRIPT_CHARS
 from backend.app.tools.base import BaseDocumentReaderTool
 
 
 class DocumentReaderTool(BaseDocumentReaderTool):
     def read_pdf(self, file_path: str) -> str:
         reader = PdfReader(file_path)
+        if len(reader.pages) > 250:
+            raise ValueError("PDF page limit is 250.")
         pages = []
+        characters = 0
         for page in reader.pages:
             page_text = page.extract_text()
             if page_text:
+                characters += len(page_text)
+                if characters > MAX_TRANSCRIPT_CHARS:
+                    raise ValueError("Extracted text exceeds the workspace limit.")
                 pages.append(page_text)
         text = "\n".join(pages).strip()
         if not text:
@@ -17,23 +25,16 @@ class DocumentReaderTool(BaseDocumentReaderTool):
         return text
 
     def read_docx(self, file_path: str) -> str:
-        try:
-            import docx
-            doc = docx.Document(file_path)
-            parts = [p.text for p in doc.paragraphs if p.text and p.text.strip()]
-            for table in doc.tables:
-                for row in table.rows:
-                    cells = [c.text.strip() for c in row.cells if c.text.strip()]
-                    if cells:
-                        parts.append(" | ".join(cells))
-            text = "\n".join(parts).strip()
-            if text:
-                return text
-        except ImportError:
-            import docx2txt
-            text = (docx2txt.process(file_path) or "").strip()
-            if text:
-                return text
+        doc = Document(file_path)
+        parts = [p.text for p in doc.paragraphs if p.text and p.text.strip()]
+        for table in doc.tables:
+            for row in table.rows:
+                cells = [c.text.strip() for c in row.cells if c.text.strip()]
+                if cells:
+                    parts.append(" | ".join(cells))
+        text = "\n".join(parts).strip()
+        if text:
+            return text
         raise ValueError("DOCX file contains no readable paragraph text.")
 
     def read_csv(self, file_path: str) -> str:

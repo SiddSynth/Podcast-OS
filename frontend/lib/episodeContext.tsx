@@ -2,9 +2,11 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { apiFetch, fetchBackendHealth, BackendHealth } from "./api";
-import { CURATED_DEMO_EPISODE, EpisodeSession, ClipCandidate } from "./curatedDemo";
+import { CURATED_DEMO_EPISODE, EpisodeSession, ClipCandidate, sameClipSelection } from "./curatedDemo";
 
 interface CuttingRoomJumpTarget {
+  episodeId?: number | string;
+  cueId?: string;
   episodeTitle?: string;
   timestampSec?: number | null;
   quote?: string;
@@ -13,7 +15,9 @@ interface CuttingRoomJumpTarget {
 interface EpisodeContextValue {
   episodes: EpisodeSession[];
   activeEpisode: EpisodeSession | null;
+  episodeListStatus: "loading" | "ready" | "unavailable";
   setActiveEpisode: (ep: EpisodeSession | null) => void;
+  applyEpisodeUpdate: (ep: EpisodeSession) => void;
   selectEpisodeById: (id: number | string) => void;
   loadCuratedDemo: () => Promise<EpisodeSession>;
   refreshEpisodes: () => Promise<void>;
@@ -37,11 +41,12 @@ interface EpisodeContextValue {
 
 const EpisodeContext = createContext<EpisodeContextValue | null>(null);
 
-const LOCAL_STORAGE_KEY = "podcastos_active_episode_v2";
+const LOCAL_STORAGE_KEY = "podcastos_active_episode_id";
 
 export function EpisodeProvider({ children }: { children: React.ReactNode }) {
   const [episodes, setEpisodes] = useState<EpisodeSession[]>([]);
   const [activeEpisode, setActiveEpisodeState] = useState<EpisodeSession | null>(null);
+  const [episodeListStatus, setEpisodeListStatus] = useState<EpisodeContextValue["episodeListStatus"]>("loading");
   const [repurposeSourceText, setRepurposeSourceText] = useState<string>("");
   const [jumpTarget, setJumpTarget] = useState<CuttingRoomJumpTarget | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -61,39 +66,31 @@ export function EpisodeProvider({ children }: { children: React.ReactNode }) {
       const list = await apiFetch<EpisodeSession[]>("/episodes");
       setEpisodes(list);
       setActiveEpisodeState((prev) => {
-        if (prev) {
-          const updated = list.find((e) => String(e.id) === String(prev.id));
-          return updated || prev;
-        }
-        return list.length > 0 ? list[0] : null;
+        const id = prev?.id ?? window.localStorage.getItem(LOCAL_STORAGE_KEY);
+        return list.find((ep) => String(ep.id) === String(id)) ?? list[0] ?? null;
       });
+      setEpisodeListStatus("ready");
     } catch {
-      // Backend unreachable; restore localStorage session if present
-      if (typeof window !== "undefined") {
-        const saved = window.localStorage.getItem(LOCAL_STORAGE_KEY);
-        if (saved) {
-          try {
-            const parsed = JSON.parse(saved) as EpisodeSession;
-            setEpisodes((prev) => (prev.length > 0 ? prev : [parsed]));
-            setActiveEpisodeState((prev) => prev || parsed);
-          } catch {
-            // ignore
-          }
-        }
-      }
+      setEpisodes([]);
+      setActiveEpisodeState(null);
+      setEpisodeListStatus("unavailable");
     }
   }, []);
 
   useEffect(() => {
-    refreshHealth();
-    refreshEpisodes();
+    window.localStorage.removeItem("podcastos_active_episode_v2");
+    window.localStorage.removeItem("podcastos_session_id");
+    void Promise.resolve().then(() => Promise.all([refreshHealth(), refreshEpisodes()]));
   }, [refreshHealth, refreshEpisodes]);
 
   const setActiveEpisode = useCallback((ep: EpisodeSession | null) => {
     setActiveEpisodeState(ep);
+    if (ep) {
+      setEpisodes((list) => list.map((item) => item.id === ep.id ? ep : item));
+    }
     if (typeof window !== "undefined") {
       if (ep) {
-        window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(ep));
+        window.localStorage.setItem(LOCAL_STORAGE_KEY, String(ep.id));
       } else {
         window.localStorage.removeItem(LOCAL_STORAGE_KEY);
       }
@@ -151,34 +148,30 @@ export function EpisodeProvider({ children }: { children: React.ReactNode }) {
     [setActiveEpisode]
   );
 
+  const applyEpisodeUpdate = useCallback((updated: EpisodeSession) => {
+    setEpisodes((list) => list.map((item) => item.id === updated.id ? updated : item));
+    setActiveEpisodeState((current) => current?.id === updated.id ? updated : current);
+  }, []);
+
   const toggleShortlistClip = useCallback(
     async (clip: ClipCandidate) => {
       if (!activeEpisode) return;
       const current = activeEpisode.shortlisted_clips_json || [];
-      const exists = current.some((c) => c.id === clip.id && c.original_excerpt === clip.original_excerpt);
-      const nextList = exists
-        ? current.filter((c) => !(c.id === clip.id && c.original_excerpt === clip.original_excerpt))
-        : [...current, clip];
-
-      const updatedLocal: EpisodeSession = {
-        ...activeEpisode,
-        shortlisted_clips_json: nextList,
-      };
-      setActiveEpisode(updatedLocal);
-      setEpisodes((prev) => prev.map((e) => (String(e.id) === String(updatedLocal.id) ? updatedLocal : e)));
-
-      if (typeof activeEpisode.id === "number") {
-        try {
-          await apiFetch(`/episodes/${activeEpisode.id}`, {
-            method: "PATCH",
-            body: JSON.stringify({ shortlisted_clips_json: nextList }),
-          });
-        } catch {
-          // persisted in local state/storage
-        }
-      }
+      const saved = !current.some((candidate) => sameClipSelection(candidate, clip));
+      const updated = typeof activeEpisode.id === "number"
+        ? await apiFetch<EpisodeSession>("/episodes/" + activeEpisode.id + "/shortlist", {
+            method: "PUT",
+            body: JSON.stringify({ clip, saved }),
+          })
+        : {
+            ...activeEpisode,
+            shortlisted_clips_json: saved
+              ? [...current, clip]
+              : current.filter((candidate) => !sameClipSelection(candidate, clip)),
+          };
+      applyEpisodeUpdate(updated);
     },
-    [activeEpisode, setActiveEpisode]
+    [activeEpisode, applyEpisodeUpdate]
   );
 
   return (
@@ -186,7 +179,9 @@ export function EpisodeProvider({ children }: { children: React.ReactNode }) {
       value={{
         episodes,
         activeEpisode,
+        episodeListStatus,
         setActiveEpisode,
+        applyEpisodeUpdate,
         selectEpisodeById,
         loadCuratedDemo,
         refreshEpisodes,

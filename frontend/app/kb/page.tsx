@@ -1,48 +1,62 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Upload, Trash2, Eye, AlertTriangle, FileText } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { CURATED_DEMO_EPISODE } from "@/lib/curatedDemo";
+import { useEpisode } from "@/lib/episodeContext";
+
+interface KnowledgeBase {
+  id: number;
+  name: string;
+  description?: string | null;
+  documents: { id: number; name: string; status: string; file_type: string; file_size: number; chunk_count: number; error_message?: string | null; is_sample?: boolean }[];
+}
+
+interface UploadFormats {
+  supported_extensions: string[];
+  max_file_size_mb: number;
+}
 
 export default function KnowledgeBasePage() {
-  const [kbs, setKbs] = useState<any[]>([]);
+  const { health } = useEpisode();
+  const sampleOnly = health.runtime === "public-demo" && health.reachable;
+  const privateAvailable = health.runtime === "private" && health.reachable;
+  const checkingHealth = !health.runtime && !health.message;
+  const [kbs, setKbs] = useState<KnowledgeBase[]>([]);
   const [activeKbId, setActiveKbId] = useState<number | null>(null);
   const [formatsInfo, setFormatsInfo] = useState<{ supported_extensions: string[]; max_file_size_mb: number }>({
     supported_extensions: ["csv", "docx", "markdown", "md", "pdf", "srt", "txt", "vtt"],
     max_file_size_mb: 10,
   });
-  const [loading, setLoading] = useState(true);
+  const [collectionStatus, setCollectionStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [uploading, setUploading] = useState(false);
+  const [deletingDocId, setDeletingDocId] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [previewDoc, setPreviewDoc] = useState<{ name: string; status: string; error_message?: string; preview: string } | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const loadKbs = async () => {
-    setLoading(true);
-    setErrorMsg(null);
+  const loadKbs = useCallback(async () => {
     try {
       const [list, fmts] = await Promise.all([
-        apiFetch<any[]>("/kb"),
-        apiFetch<any>("/kb/formats").catch(() => null),
+        apiFetch<KnowledgeBase[]>("/kb"),
+        apiFetch<UploadFormats>("/kb/formats").catch(() => null),
       ]);
       setKbs(list);
-      if (list.length > 0 && activeKbId === null) {
-        setActiveKbId(list[0].id);
-      }
+      setActiveKbId((id) => id ?? list[0]?.id ?? null);
       if (fmts?.supported_extensions) {
         setFormatsInfo(fmts);
       }
+      setCollectionStatus("ready");
     } catch (err) {
+      setCollectionStatus("unavailable");
       setErrorMsg(err instanceof Error ? err.message : "Could not load Knowledge Base from backend.");
-    } finally {
-      setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadKbs();
-  }, []);
+    if (privateAvailable) void Promise.resolve().then(loadKbs);
+  }, [privateAvailable, loadKbs]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -53,7 +67,7 @@ export default function KnowledgeBasePage() {
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || activeKbId === null) return;
+    if (!privateAvailable || !file || activeKbId === null || deletingDocId !== null) return;
     e.target.value = "";
 
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
@@ -83,30 +97,38 @@ export default function KnowledgeBasePage() {
     }
   };
 
-  const openPreview = async (doc: any) => {
+  const openPreview = async (docId: number) => {
     try {
-      const data = await apiFetch<any>(`/kb/document/${doc.id}/preview`);
-      setPreviewDoc({
-        name: data.name || doc.name,
-        status: data.status || doc.status,
-        error_message: data.error_message,
-        preview: data.preview || "",
-      });
+      const data = await apiFetch<{ name: string; status: string; preview: string }>("/kb/document/" + docId + "/preview");
+      setPreviewDoc(data);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not load document preview.");
     }
   };
 
+  useEffect(() => {
+    if (!privateAvailable) return;
+    const id = new URLSearchParams(window.location.search).get("document");
+    if (id && /^\d+$/.test(id)) void Promise.resolve().then(() => openPreview(Number(id)));
+  }, [privateAvailable]);
+
   const deleteDoc = async (docId: number) => {
+    if (!privateAvailable || uploading || deletingDocId !== null) return;
+    setDeletingDocId(docId);
+    setErrorMsg(null);
     try {
       await apiFetch(`/kb/document/${docId}`, { method: "DELETE" });
-      await loadKbs();
+      setKbs((current) => current.map((kb) => ({
+        ...kb, documents: kb.documents.filter((doc) => doc.id !== docId),
+      })));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not delete document.");
+    } finally {
+      setDeletingDocId(null);
     }
   };
 
-  const activeKb = kbs.find((k) => k.id === activeKbId) || kbs[0];
+  const activeKb = privateAvailable ? kbs.find((k) => k.id === activeKbId) || kbs[0] : undefined;
 
   return (
     <div className="space-y-6 pb-12">
@@ -114,25 +136,26 @@ export default function KnowledgeBasePage() {
         <div>
           <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-[#232326]">Knowledge Base</h1>
           <p className="text-sm text-[#686872] mt-1">
-            Session-isolated transcript &amp; document indexing into ChromaDB. Uploads are scoped to your browser session.
+            {sampleOnly ? "Inspect the bundled fictional transcript." : "Upload documents to the private installation for local passage search."}
           </p>
         </div>
 
-        <label className="btn-pink px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0">
+        {privateAvailable && <label className="btn-pink px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0">
           <Upload className="w-4 h-4" />
           <span>{uploading ? "Extracting & Indexing..." : "Upload Document"}</span>
           <input
             type="file"
+            aria-label="Upload document file"
             accept={formatsInfo.supported_extensions.map((e) => `.${e}`).join(",")}
             onChange={handleUpload}
-            disabled={uploading || !activeKb}
+            disabled={uploading || deletingDocId !== null || !activeKb}
             className="hidden"
           />
-        </label>
+        </label>}
       </div>
 
       {/* Supported Formats & Limits */}
-      <div className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+      {privateAvailable && <div className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-semibold text-[#232326]">Supported formats:</span>
           {formatsInfo.supported_extensions.map((ext) => (
@@ -142,10 +165,10 @@ export default function KnowledgeBasePage() {
           ))}
         </div>
         <span className="font-mono text-[#686872]">Max file size: {formatsInfo.max_file_size_mb} MB</span>
-      </div>
+      </div>}
 
       {errorMsg && (
-        <div className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] flex items-center gap-2">
+        <div role="alert" className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
@@ -155,10 +178,14 @@ export default function KnowledgeBasePage() {
         {/* Collections */}
         <aside className="lg:col-span-4 bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-5 space-y-3">
           <h2 className="font-heading text-sm font-bold text-[#232326]">Collections</h2>
-          {loading ? (
+          {sampleOnly ? (
+            <p className="text-xs text-[#686872]">Sample-only demo. Private collections are available in a local installation.</p>
+          ) : checkingHealth || (privateAvailable && collectionStatus === "loading") ? (
             <p className="text-xs text-[#686872]">Loading collections...</p>
+          ) : !privateAvailable || collectionStatus === "unavailable" ? (
+            <p role="status" className="text-xs text-[#686872]">Backend unavailable. The bundled transcript preview is still available.</p>
           ) : kbs.length === 0 ? (
-            <p className="text-xs text-[#686872]">Backend unavailable. Demo sample transcript preview below.</p>
+            <p className="text-xs text-[#686872]">No collections yet.</p>
           ) : (
             <div className="space-y-2">
               {kbs.map((kb) => (
@@ -196,13 +223,13 @@ export default function KnowledgeBasePage() {
               className="w-full text-left p-3 rounded-xl bg-[#FFF1EC] border border-[#FFD3C4] text-xs space-y-1"
             >
               <div className="font-semibold text-[#A83812]">Inspect Curated Demo Transcript</div>
-              <div className="text-[11px] text-[#686872]">Ep. 014 — Maya Nair (indexed in ChromaDB)</div>
+              <div className="text-[11px] text-[#686872]">Ep. 014 — Maya Nair (fictional sample)</div>
             </button>
           </div>
         </aside>
 
         {/* Uploaded Documents List */}
-        <section className="lg:col-span-8 bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-6 space-y-4">
+        {privateAvailable && <section className="lg:col-span-8 bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-6 space-y-4">
           <div className="flex items-center justify-between border-b border-[#E2E2E8] pb-3">
             <h2 className="font-heading text-base font-bold text-[#232326]">
               Session Documents ({activeKb?.documents?.length || 0})
@@ -220,7 +247,7 @@ export default function KnowledgeBasePage() {
             </div>
           ) : (
             <div className="divide-y divide-[#E2E2E8]">
-              {activeKb.documents.map((doc: any) => (
+              {activeKb.documents.map((doc) => (
                 <div key={doc.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
@@ -251,7 +278,7 @@ export default function KnowledgeBasePage() {
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => openPreview(doc)}
+                      onClick={() => openPreview(doc.id)}
                       className="btn-surface px-3 py-1.5 rounded-lg text-xs inline-flex items-center gap-1"
                     >
                       <Eye className="w-3.5 h-3.5" />
@@ -260,6 +287,7 @@ export default function KnowledgeBasePage() {
                     {!doc.is_sample && (
                       <button
                         type="button"
+                        disabled={uploading || deletingDocId !== null}
                         onClick={() => deleteDoc(doc.id)}
                         aria-label={`Delete ${doc.name}`}
                         className="p-1.5 rounded-lg border border-[#E2E2E8] text-[#686872] hover:text-[#991B1B]"
@@ -272,7 +300,7 @@ export default function KnowledgeBasePage() {
               ))}
             </div>
           )}
-        </section>
+        </section>}
       </div>
 
       {/* Native Preview Dialog */}

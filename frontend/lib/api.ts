@@ -1,21 +1,5 @@
-export function getSessionId(): string {
-  if (typeof window === "undefined") return "server-session";
-  const key = "podcastos_session_id";
-  let existing = window.localStorage.getItem(key);
-  if (!existing) {
-    existing = `sess_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
-    window.localStorage.setItem(key, existing);
-  }
-  return existing;
-}
-
 export function getApiUrl(path: string): string {
-  const cleanPath = path.startsWith("/") ? path : `/${path}`;
-  const directBase = (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
-  if (directBase) {
-    return `${directBase}${cleanPath}`;
-  }
-  return `/api/backend${cleanPath}`;
+  return "/api/backend" + (path.startsWith("/") ? path : "/" + path);
 }
 
 export interface ApiError extends Error {
@@ -23,9 +7,9 @@ export interface ApiError extends Error {
   detail?: string;
 }
 
-export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  headers.set("X-Session-Id", getSessionId());
+  headers.set("X-PodcastOS-Local", "1");
   if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
@@ -39,7 +23,8 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
     let detail = `Request failed (${res.status})`;
     try {
       const errBody = await res.json();
-      detail = errBody.detail || errBody.error || detail;
+      const message = errBody.detail || errBody.error;
+      if (typeof message === "string") detail = message;
     } catch {
       // ignore non-json
     }
@@ -49,7 +34,12 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
     throw error;
   }
 
-  return (await res.json()) as T;
+  return res;
+}
+
+export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await apiRequest(path, init);
+  return (await response.json()) as T;
 }
 
 export interface BackendHealth {
@@ -58,7 +48,8 @@ export interface BackendHealth {
   execution_mode: "live" | "deterministic" | "demo-only" | "unavailable";
   gemini_configured?: boolean;
   tavily_configured?: boolean;
-  chromadb?: string;
+  runtime?: "private" | "public-demo";
+  search_engine?: string;
   database?: string;
   indexed_passages?: number;
   message?: string;

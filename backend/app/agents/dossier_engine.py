@@ -110,8 +110,8 @@ class DossierEngine:
                             "extract": s.get("extract", ""),
                             "url": s.get("content_urls", {}).get("desktop", {}).get("page", ""),
                         }
-        except Exception as exc:
-            print(f"Wikipedia fetch error for {query}: {exc}")
+        except (requests.RequestException, ValueError, KeyError):
+            return {}
         return {}
 
     def build_deterministic_dossier(
@@ -132,8 +132,8 @@ class DossierEngine:
                 "status": "insufficient_sources",
                 "is_sample": False,
                 "notice": (
-                    f"No public sources were retrieved for '{name}' (Wikipedia returned no match and Tavily web search is not configured). "
-                    "PodcastOS will not invent a biography for a real person."
+                    "Provide an affiliation or profile URL to narrow the search. "
+                    "There is insufficient evidence to establish a biography."
                 ),
                 "summary": "",
                 "verified_background": [],
@@ -147,39 +147,6 @@ class DossierEngine:
 
         extract = wiki.get("extract") or ""
         desc = wiki.get("description") or ""
-        verified_background: List[Dict[str, Any]] = []
-
-        if desc:
-            verified_background.append(
-                {
-                    "fact": f"Identified profile description: {desc}.",
-                    "source_label": f"Wikipedia ({wiki.get('title', name)})",
-                    "source_url": wiki.get("url") or None,
-                    "verified": True,
-                }
-            )
-        if extract:
-            sentences = [s.strip() for s in extract.split(". ") if len(s.strip()) > 20]
-            for sent in sentences[:3]:
-                verified_background.append(
-                    {
-                        "fact": sent if sent.endswith(".") else sent + ".",
-                        "source_label": f"Wikipedia ({wiki.get('title', name)})",
-                        "source_url": wiki.get("url") or None,
-                        "verified": True,
-                    }
-                )
-        for src in sources:
-            if src.get("provider") in {"tavily", "website_scrape"} and src.get("snippet"):
-                verified_background.append(
-                    {
-                        "fact": src["snippet"][:300].strip(),
-                        "source_label": src.get("title", "External source"),
-                        "source_url": src.get("url") or None,
-                        "verified": True,
-                    }
-                )
-
         summary_text = extract or (website_scrape["text"][:500] if website_scrape else sources[0].get("snippet", ""))
         themes = self._infer_themes_from_text(f"{desc} {summary_text} {company or ''}")
 
@@ -190,11 +157,11 @@ class DossierEngine:
             "status": "completed",
             "is_sample": False,
             "notice": (
-                "Factual background below is drawn directly from the linked public sources. "
-                "Interview angles and the 50-question bank are template-assisted editorial prompts (no LLM configured)."
+                "Review the retrieved source snippets and confirm the guest's identity. "
+                "Interview angles and questions are editorial suggestions."
             ),
-            "summary": summary_text,
-            "verified_background": verified_background,
+            "summary": "",
+            "verified_background": [],
             "career_timeline": [],  # Never invented without explicit source dates
             "themes": themes,
             "discussion_angles": [

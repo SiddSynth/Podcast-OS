@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from sqlalchemy import func, desc
+from sqlalchemy import func
 from backend.app.database import get_db
 from backend.app import models, schemas
 
@@ -32,30 +32,6 @@ def get_analytics_summary(db: Session = Depends(get_db)):
     )
     mode_breakdown = {str(m or "deterministic"): int(cnt) for m, cnt in mode_rows}
 
-    guests = (
-        db.query(models.Guest.name, func.count(models.ResearchReport.id).label("cnt"))
-        .join(models.ResearchReport, models.ResearchReport.guest_id == models.Guest.id)
-        .group_by(models.Guest.name)
-        .order_by(desc("cnt"))
-        .limit(5)
-        .all()
-    )
-    most_searched_guests = [{"name": g[0], "count": g[1]} for g in guests]
-
-    query_rows = (
-        db.query(models.AnalyticsEntry.meta_data)
-        .filter(models.AnalyticsEntry.action == "Semantic Transcript Query")
-        .order_by(models.AnalyticsEntry.timestamp.desc())
-        .limit(15)
-        .all()
-    )
-    query_counts = {}
-    for (meta,) in query_rows:
-        if meta and meta.get("query"):
-            q = meta["query"]
-            query_counts[q] = query_counts.get(q, 0) + 1
-    top_queries = [{"query": q, "count": c} for q, c in list(query_counts.items())[:5]]
-
     return schemas.AnalyticsSummary(
         total_episodes=total_episodes,
         total_research=total_research,
@@ -66,7 +42,7 @@ def get_analytics_summary(db: Session = Depends(get_db)):
         token_usage_measured=has_measured_tokens,
         estimated_api_cost=None,  # Never fabricate billing figures without metered pricing
         avg_latency_ms=round(float(avg_latency), 2) if avg_latency is not None else None,
-        most_searched_guests=most_searched_guests,
-        top_queries=top_queries,
+        most_searched_guests=[],
+        top_queries=[],
         mode_breakdown=mode_breakdown,
     )

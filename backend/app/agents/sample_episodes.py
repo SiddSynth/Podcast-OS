@@ -4,6 +4,8 @@ These examples avoid attributing unverified dialogue or invented biographies
 to real living public figures.
 """
 
+from pathlib import Path
+
 SAMPLE_EPISODE_1 = {
     "id": "sample-ep-014",
     "title": "Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms",
@@ -11,21 +13,7 @@ SAMPLE_EPISODE_1 = {
     "company": "Loomcraft Audio (Fictional Studio)",
     "source_type": "sample",
     "is_sample": True,
-    "duration_sec": 348,
-    "raw_transcript": (
-        "[00:00:08] Host: Maya, before you started building microphones at Loomcraft Audio, you spent six years recording train stations and monsoon drains in Kochi. What did field recording teach you that studio engineering never could?\n"
-        "[00:00:24] Maya Nair: In a treated vocal booth you trick yourself into thinking silence is the absence of sound. Out by a ferry jetty at five in the morning, you learn that silence is actually just low-frequency order. The moment a diesel generator kicks in three streets away, it masks the entire midrange of a human voice. Most creators try to fix bad rooms with aggressive noise gates in post, which makes speech sound like it's underwater.\n"
-        "[00:01:02] Host: That's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom.\n"
-        "[00:01:14] Maya Nair: Exactly. If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections. A ninety-dollar dynamic mic paired with a heavy moving blanket behind the speaker beats a flagship studio microphone in an untreated room ten times out of ten.\n"
-        "[00:01:48] Host: Why did Loomcraft abandon wireless USB receivers for your second hardware prototype?\n"
-        "[00:01:58] Maya Nair: Because podcasters don't quit shows over a three-decibel difference in noise floor. They quit because a firmware update dropped their channel twenty minutes into the best interview of their year. Reliability is an acoustic feature. When a host stops worrying about battery percentage or Bluetooth interference, they actually listen to the person sitting across the table—and that's where the real conversation starts.\n"
-        "[00:02:41] Host: Let's talk about editing. When you listen back to a two-hour interview, how do you decide what stays and what gets cut?\n"
-        "[00:02:53] Maya Nair: I look for the moment a guest stops rehearsing their public bio and corrects themselves mid-sentence. Whenever someone says 'actually, wait, that's not why we did it,' lean in. Listeners can smell a polished talking point in four seconds. What keeps them around for an hour is watching a smart person think out loud in real time.\n"
-        "[00:03:32] Host: Do you ever regret cutting a clever tangent just to keep an episode tight?\n"
-        "[00:03:40] Maya Nair: All the time, until I started treating the cutting room as a second writing pass rather than a trash can. A tangent that derails a forty-minute arc might be the cleanest ninety-second standalone clip you publish all month. Good conversations deserve a second life—just not always in the exact order they were recorded.\n"
-        "[00:04:18] Host: What is one piece of advice you give independent creators starting with almost no budget?\n"
-        "[00:04:28] Maya Nair: Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors. Your first ten conversations teach you what questions you actually care enough to ask twice. Everything else is set dressing."
-    ),
+    "raw_transcript": Path(__file__).with_name("maya.srt").read_text(encoding="utf-8"),
 }
 
 SAMPLE_EPISODE_2 = {
@@ -35,15 +23,7 @@ SAMPLE_EPISODE_2 = {
     "company": "CivicGrid Mobility Lab (Fictional)",
     "source_type": "sample",
     "is_sample": True,
-    "duration_sec": 215,
-    "raw_transcript": (
-        "[00:00:06] Host: Rohan, cities keep spending billions widening elevated highways, yet peak-hour commutes keep getting slower. Why?\n"
-        "[00:00:18] Rohan Kulkarni: Because asphalt obeys induced demand, not wishful thinking. Adding two extra lanes to a flyover simply convinces suburban commuters to switch from trains back into single-occupancy cars until the new lane clogs to the exact same crawl within eighteen months.\n"
-        "[00:00:48] Host: So what actually moves people faster without tearing down neighborhoods?\n"
-        "[00:00:56] Rohan Kulkarni: Paint and signal priority. A single dedicated bus lane with camera enforcement carries more commuters per hour than four lanes of private sedans, at roughly three percent of the concrete cost. The catch isn't engineering—it's political courage to reallocate six meters of curb space.\n"
-        "[00:01:36] Host: How do you convince skeptical drivers that bus priority helps them too?\n"
-        "[00:01:46] Rohan Kulkarni: You don't lecture them about climate targets; you show them travel-time predictability. Nobody drives because they love traffic. They drive because an unscheduled bus makes them miss daycare pickup. Once transit arrives every four minutes like clockwork, mode shift happens quietly on its own."
-    ),
+    "raw_transcript": Path(__file__).with_name("rohan.srt").read_text(encoding="utf-8"),
 }
 
 SAMPLE_GUEST_DOSSIER_MAYA = {

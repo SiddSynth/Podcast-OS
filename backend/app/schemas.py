@@ -1,5 +1,5 @@
-from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
+from pydantic import BaseModel, ConfigDict, Field
+from typing import List, Optional, Dict, Any, Literal
 from datetime import datetime
 
 
@@ -10,7 +10,6 @@ class EpisodeCreate(BaseModel):
     source_type: str = "transcript"
     youtube_url: Optional[str] = None
     raw_transcript: Optional[str] = None
-    is_sample: bool = False
 
 
 class EpisodeUpdate(BaseModel):
@@ -18,13 +17,15 @@ class EpisodeUpdate(BaseModel):
     guest_name: Optional[str] = None
     youtube_url: Optional[str] = None
     raw_transcript: Optional[str] = None
-    segments_json: Optional[List[Dict[str, Any]]] = None
-    has_timestamps: Optional[bool] = None
     research_report_id: Optional[int] = None
     selected_questions_json: Optional[List[Dict[str, Any]]] = None
-    clips_json: Optional[List[Dict[str, Any]]] = None
     shortlisted_clips_json: Optional[List[Dict[str, Any]]] = None
     repurposed_drafts_json: Optional[Dict[str, Any]] = None
+
+
+class ClipShortlistUpdate(BaseModel):
+    saved: bool
+    clip: Dict[str, Any]
 
 
 class EpisodeResponse(BaseModel):
@@ -47,8 +48,7 @@ class EpisodeResponse(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # Guest
@@ -64,8 +64,7 @@ class GuestResponse(GuestBase):
     id: int
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ResearchReportResponse(BaseModel):
@@ -83,8 +82,7 @@ class ResearchReportResponse(BaseModel):
     created_at: datetime
     guest: Optional[GuestResponse] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # Knowledge Base
@@ -106,8 +104,7 @@ class DocumentResponse(BaseModel):
     is_sample: bool = False
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class KnowledgeBaseResponse(BaseModel):
@@ -117,8 +114,7 @@ class KnowledgeBaseResponse(BaseModel):
     created_at: datetime
     documents: List[DocumentResponse] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # Prompt
@@ -142,8 +138,7 @@ class PromptResponse(PromptCreate):
     id: int
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # Analytics
@@ -162,12 +157,6 @@ class AnalyticsSummary(BaseModel):
     mode_breakdown: Dict[str, int]
 
 
-# Setting
-class SettingCreate(BaseModel):
-    key: str
-    value: str
-
-
 # AI Agent Specific Inputs
 class GuestResearchInput(BaseModel):
     name: str
@@ -179,7 +168,7 @@ class GuestResearchInput(BaseModel):
 
 
 class PodcastGPTInput(BaseModel):
-    query: str
+    query: str = Field(min_length=1, max_length=300)
     episode_id: Optional[int] = None
     episode_title: Optional[str] = None
     use_demo: bool = False
@@ -208,17 +197,19 @@ class ShortsRecalculateInput(BaseModel):
 
 
 class ContentRepurposerInput(BaseModel):
-    transcript_text: str
-    tone: str = "Conversational"
-    cta: Optional[str] = None
-    source_episode: Optional[str] = None
+    transcript_text: str = Field(max_length=500_000)
+    tone: str = Field(default="Conversational", max_length=80)
+    cta: Optional[str] = Field(default=None, max_length=500)
+    source_episode: Optional[str] = Field(default=None, max_length=200)
     use_demo: bool = False
+    use_gemini: bool = False
+    length: Literal["brief", "standard", "expanded"] = "standard"
 
 
 class AudienceMetricsInput(BaseModel):
-    monthly_downloads: Optional[int] = None
-    target_cpm: Optional[float] = None
-    estimated_ctr_percent: Optional[float] = None
+    monthly_downloads: Optional[int] = Field(default=None, ge=0, le=1_000_000_000)
+    target_cpm: Optional[float] = Field(default=None, ge=0, le=100_000)
+    estimated_ctr_percent: Optional[float] = Field(default=None, ge=0, le=100)
     audience_notes: Optional[str] = None
 
 

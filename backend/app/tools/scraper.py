@@ -1,96 +1,78 @@
-import requests
-from bs4 import BeautifulSoup
-from typing import Dict, Any
-from backend.app.tools.base import BaseScrapeTool
-from backend.app.tools.url_safety import validate_public_url, sanitize_untrusted_text
+from urllib.parse import urljoin, urlsplit
 
-MAX_RESPONSE_BYTES = 1_000_000  # 1 MB limit
+import certifi
+import urllib3
+from bs4 import BeautifulSoup
+
+from backend.app.tools.base import BaseScrapeTool
+from backend.app.tools.url_safety import resolve_public_url, sanitize_untrusted_text
+
+MAX_RESPONSE_BYTES = 1_000_000
+
+
+def fetch_website(url: str):
+    for _ in range(3):
+        url, addresses = resolve_public_url(url)
+        parsed = urlsplit(url)
+        hostname = parsed.hostname.encode("idna").decode("ascii")
+        headers = {"Host": "[" + hostname + "]" if ":" in hostname else hostname,
+                   "User-Agent": "PodcastOS/2.2", "Accept-Encoding": "identity"}
+        path = parsed.path or "/"
+        if parsed.query:
+            path += "?" + parsed.query
+        secure = parsed.scheme == "https"
+        failure = None
+        for address in addresses[:4]:
+            pool = (
+                urllib3.HTTPSConnectionPool(address, port=443, server_hostname=hostname,
+                                            assert_hostname=hostname, cert_reqs="CERT_REQUIRED", ca_certs=certifi.where())
+                if secure else urllib3.HTTPConnectionPool(address, port=80)
+            )
+            try:
+                with pool:
+                    response = pool.request(
+                        "GET", path, headers=headers, redirect=False, retries=False,
+                        timeout=urllib3.Timeout(total=6, connect=2, read=4),
+                        preload_content=False, decode_content=False,
+                    )
+                    with response:
+                        redirect = response.get_redirect_location()
+                        if redirect:
+                            url = urljoin(url, redirect)
+                            break
+                        if response.status != 200:
+                            raise ValueError(f"The website responded with HTTP {response.status}.")
+                        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+                        if content_type not in {"text/html", "text/plain"}:
+                            raise ValueError("The website did not return readable HTML or text.")
+                        if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+                            raise ValueError("The website returned an unsupported encoding.")
+                        data = response.read(MAX_RESPONSE_BYTES + 1, decode_content=False)
+                        if len(data) > MAX_RESPONSE_BYTES:
+                            raise ValueError("The website response exceeds the reading limit.")
+                        return url, data
+            except (OSError, urllib3.exceptions.HTTPError) as exc:
+                failure = exc
+        else:
+            raise ValueError("The website could not be reached.") from failure
+    raise ValueError("The website redirected too many times.")
 
 
 class WebScrapeTool(BaseScrapeTool):
-    def scrape_with_meta(self, url: str) -> Dict[str, Any]:
+    def scrape_with_meta(self, url: str) -> dict:
         try:
-            safe_url = validate_public_url(url)
-        except ValueError as exc:
-            return {"ok": False, "url": url, "title": "", "text": "", "error": str(exc)}
-
-        try:
-            headers = {
-                "User-Agent": "PodcastOS/2.1 (+https://github.com/SiddSynth/Podcast-OS)"
-            }
-            response = requests.get(
-                safe_url,
-                headers=headers,
-                timeout=8,
-                allow_redirects=False,
-                stream=True,
-            )
-
-            # Handle safe single redirect if any
-            if response.is_redirect and response.headers.get("location"):
-                redirect_url = response.headers["location"]
-                try:
-                    safe_redirect = validate_public_url(redirect_url)
-                except ValueError as exc:
-                    return {"ok": False, "url": safe_url, "title": "", "text": "", "error": f"Blocked redirect: {exc}"}
-                response = requests.get(
-                    safe_redirect,
-                    headers=headers,
-                    timeout=8,
-                    allow_redirects=False,
-                    stream=True,
-                )
-                safe_url = safe_redirect
-
-            if response.status_code != 200:
-                return {
-                    "ok": False,
-                    "url": safe_url,
-                    "title": "",
-                    "text": "",
-                    "error": f"HTTP {response.status_code} from target website.",
-                }
-
-            content_type = (response.headers.get("content-type") or "").lower()
-            if "text/html" not in content_type and "text/plain" not in content_type:
-                return {
-                    "ok": False,
-                    "url": safe_url,
-                    "title": "",
-                    "text": "",
-                    "error": f"Unsupported content type: {content_type or 'unknown'}",
-                }
-
-            raw_bytes = b""
-            for chunk in response.iter_content(chunk_size=16384):
-                raw_bytes += chunk
-                if len(raw_bytes) > MAX_RESPONSE_BYTES:
-                    break
-
-            html = raw_bytes.decode(response.encoding or "utf-8", errors="replace")
-            soup = BeautifulSoup(html, "html.parser")
-            page_title = soup.title.string.strip() if soup.title and soup.title.string else ""
-
+            source_url, raw = fetch_website(url)
+            soup = BeautifulSoup(raw, "html.parser")
+            title = soup.title.get_text(strip=True) if soup.title else ""
             for tag in soup(["script", "style", "meta", "noscript", "svg", "iframe"]):
-                tag.extract()
-
-            text = soup.get_text(separator=" ")
-            lines = (line.strip() for line in text.splitlines())
-            chunks = (phrase.strip() for line in lines for phrase in line.split("  "))
-            cleaned_text = "\n".join(chunk for chunk in chunks if chunk)
-
-            return {
-                "ok": True,
-                "url": safe_url,
-                "title": page_title,
-                "text": sanitize_untrusted_text(cleaned_text, max_chars=12000),
-                "error": None,
-            }
-        except Exception as exc:
-            return {"ok": False, "url": safe_url, "title": "", "text": "", "error": str(exc)}
+                tag.decompose()
+            text = sanitize_untrusted_text(soup.get_text(" ", strip=True))
+            if not text:
+                raise ValueError("No readable website content was found.")
+            return {"ok": True, "url": source_url, "title": title, "text": text, "error": None}
+        except ValueError as exc:
+            return {"ok": False, "url": "", "title": "", "text": "", "error": str(exc)}
 
     def scrape(self, url: str) -> str:
-        res = self.scrape_with_meta(url)
-        if res["ok"]:
-            return res["text"]
-        return f"Scrape unavailable: {res['error']}"
+        result = self.scrape_with_meta(url)
+        return result["text"] if result["ok"] else "Website unavailable."

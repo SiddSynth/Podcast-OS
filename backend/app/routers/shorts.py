@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from backend.app.database import get_db
 from backend.app import models, schemas
 from backend.app.agents.shorts_finder import ShortsFinderAgent
+from backend.app.agents.transcript_parser import TranscriptError
 
 router = APIRouter(prefix="/shorts", tags=["Cutting Room & Clips"])
 
@@ -36,8 +37,8 @@ def find_clips(payload: schemas.ShortsFinderInput, db: Session = Depends(get_db)
         )
         db.commit()
         return result
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Clip analysis failed: {exc}")
+    except TranscriptError:
+        raise
 
 
 @router.post("/recalculate")
@@ -57,4 +58,7 @@ def brainstorm_topics(payload: schemas.ShortsFinderInput):
     if not payload.youtube_url:
         raise HTTPException(status_code=400, detail="youtube_url is required for metadata topic brainstorming.")
     agent = ShortsFinderAgent()
-    return agent.brainstorm_topics_from_metadata(payload.youtube_url)
+    result = agent.brainstorm_topics_from_metadata(payload.youtube_url)
+    if "error" in result:
+        raise HTTPException(status_code=422, detail=result["error"])
+    return result

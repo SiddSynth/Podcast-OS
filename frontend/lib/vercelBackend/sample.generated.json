@@ -1,0 +1,847 @@
+{
+  "episode": {
+    "id": "demo-ep-014",
+    "title": "Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms",
+    "guest_name": "Maya Nair (Fictional Demo Guest)",
+    "source_type": "sample",
+    "raw_transcript": "1\n00:00:08,000 --> 00:00:24,000\nHost: Maya, before you started building microphones at Loomcraft Audio, you spent six years recording train stations and monsoon drains in Kochi. What did field recording teach you that studio engineering never could?\n\n2\n00:00:24,000 --> 00:01:02,000\nMaya Nair: In a treated vocal booth you trick yourself into thinking silence is the absence of sound. Out by a ferry jetty at five in the morning, you learn that silence is actually just low-frequency order. The moment a diesel generator kicks in three streets away, it masks the entire midrange of a human voice. Most creators try to fix bad rooms with aggressive noise gates in post, which makes speech sound like it's underwater.\n\n3\n00:01:02,000 --> 00:01:14,000\nHost: That's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom.\n\n4\n00:01:14,000 --> 00:01:48,000\nMaya Nair: Exactly. If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections. A ninety-dollar dynamic mic paired with a heavy moving blanket behind the speaker beats a flagship studio microphone in an untreated room ten times out of ten.\n\n5\n00:01:48,000 --> 00:01:58,000\nHost: Why did Loomcraft abandon wireless USB receivers for your second hardware prototype?\n\n6\n00:01:58,000 --> 00:02:41,000\nMaya Nair: Because podcasters don't quit shows over a three-decibel difference in noise floor. They quit because a firmware update dropped their channel twenty minutes into the best interview of their year. Reliability is an acoustic feature. When a host stops worrying about battery percentage or Bluetooth interference, they actually listen to the person sitting across the table—and that's where the real conversation starts.\n\n7\n00:02:41,000 --> 00:02:53,000\nHost: Let's talk about editing. When you listen back to a two-hour interview, how do you decide what stays and what gets cut?\n\n8\n00:02:53,000 --> 00:03:32,000\nMaya Nair: I look for the moment a guest stops rehearsing their public bio and corrects themselves mid-sentence. Whenever someone says 'actually, wait, that's not why we did it,' lean in. Listeners can smell a polished talking point in four seconds. What keeps them around for an hour is watching a smart person think out loud in real time.\n\n9\n00:03:32,000 --> 00:03:40,000\nHost: Do you ever regret cutting a clever tangent just to keep an episode tight?\n\n10\n00:03:40,000 --> 00:04:18,000\nMaya Nair: All the time, until I started treating the cutting room as a second writing pass rather than a trash can. A tangent that derails a forty-minute arc might be the cleanest ninety-second standalone clip you publish all month. Good conversations deserve a second life—just not always in the exact order they were recorded.\n\n11\n00:04:18,000 --> 00:04:28,000\nHost: What is one piece of advice you give independent creators starting with almost no budget?\n\n12\n00:04:28,000 --> 00:04:42,000\nMaya Nair: Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors. Your first ten conversations teach you what questions you actually care enough to ask twice. Everything else is set dressing.\n",
+    "segments_json": [
+      {
+        "index": 0,
+        "cue_id": "cue-1",
+        "speaker": "Host",
+        "text": "Maya, before you started building microphones at Loomcraft Audio, you spent six years recording train stations and monsoon drains in Kochi. What did field recording teach you that studio engineering never could?",
+        "start_sec": 8.0,
+        "end_sec": 24.0,
+        "timestamp": "00:08",
+        "timestamp_end": "00:24",
+        "timing": "explicit"
+      },
+      {
+        "index": 1,
+        "cue_id": "cue-2",
+        "speaker": "Maya Nair",
+        "text": "In a treated vocal booth you trick yourself into thinking silence is the absence of sound. Out by a ferry jetty at five in the morning, you learn that silence is actually just low-frequency order. The moment a diesel generator kicks in three streets away, it masks the entire midrange of a human voice. Most creators try to fix bad rooms with aggressive noise gates in post, which makes speech sound like it's underwater.",
+        "start_sec": 24.0,
+        "end_sec": 62.0,
+        "timestamp": "00:24",
+        "timestamp_end": "01:02",
+        "timing": "explicit"
+      },
+      {
+        "index": 2,
+        "cue_id": "cue-3",
+        "speaker": "Host",
+        "text": "That's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom.",
+        "start_sec": 62.0,
+        "end_sec": 74.0,
+        "timestamp": "01:02",
+        "timestamp_end": "01:14",
+        "timing": "explicit"
+      },
+      {
+        "index": 3,
+        "cue_id": "cue-4",
+        "speaker": "Maya Nair",
+        "text": "Exactly. If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections. A ninety-dollar dynamic mic paired with a heavy moving blanket behind the speaker beats a flagship studio microphone in an untreated room ten times out of ten.",
+        "start_sec": 74.0,
+        "end_sec": 108.0,
+        "timestamp": "01:14",
+        "timestamp_end": "01:48",
+        "timing": "explicit"
+      },
+      {
+        "index": 4,
+        "cue_id": "cue-5",
+        "speaker": "Host",
+        "text": "Why did Loomcraft abandon wireless USB receivers for your second hardware prototype?",
+        "start_sec": 108.0,
+        "end_sec": 118.0,
+        "timestamp": "01:48",
+        "timestamp_end": "01:58",
+        "timing": "explicit"
+      },
+      {
+        "index": 5,
+        "cue_id": "cue-6",
+        "speaker": "Maya Nair",
+        "text": "Because podcasters don't quit shows over a three-decibel difference in noise floor. They quit because a firmware update dropped their channel twenty minutes into the best interview of their year. Reliability is an acoustic feature. When a host stops worrying about battery percentage or Bluetooth interference, they actually listen to the person sitting across the table—and that's where the real conversation starts.",
+        "start_sec": 118.0,
+        "end_sec": 161.0,
+        "timestamp": "01:58",
+        "timestamp_end": "02:41",
+        "timing": "explicit"
+      },
+      {
+        "index": 6,
+        "cue_id": "cue-7",
+        "speaker": "Host",
+        "text": "Let's talk about editing. When you listen back to a two-hour interview, how do you decide what stays and what gets cut?",
+        "start_sec": 161.0,
+        "end_sec": 173.0,
+        "timestamp": "02:41",
+        "timestamp_end": "02:53",
+        "timing": "explicit"
+      },
+      {
+        "index": 7,
+        "cue_id": "cue-8",
+        "speaker": "Maya Nair",
+        "text": "I look for the moment a guest stops rehearsing their public bio and corrects themselves mid-sentence. Whenever someone says 'actually, wait, that's not why we did it,' lean in. Listeners can smell a polished talking point in four seconds. What keeps them around for an hour is watching a smart person think out loud in real time.",
+        "start_sec": 173.0,
+        "end_sec": 212.0,
+        "timestamp": "02:53",
+        "timestamp_end": "03:32",
+        "timing": "explicit"
+      },
+      {
+        "index": 8,
+        "cue_id": "cue-9",
+        "speaker": "Host",
+        "text": "Do you ever regret cutting a clever tangent just to keep an episode tight?",
+        "start_sec": 212.0,
+        "end_sec": 220.0,
+        "timestamp": "03:32",
+        "timestamp_end": "03:40",
+        "timing": "explicit"
+      },
+      {
+        "index": 9,
+        "cue_id": "cue-10",
+        "speaker": "Maya Nair",
+        "text": "All the time, until I started treating the cutting room as a second writing pass rather than a trash can. A tangent that derails a forty-minute arc might be the cleanest ninety-second standalone clip you publish all month. Good conversations deserve a second life—just not always in the exact order they were recorded.",
+        "start_sec": 220.0,
+        "end_sec": 258.0,
+        "timestamp": "03:40",
+        "timestamp_end": "04:18",
+        "timing": "explicit"
+      },
+      {
+        "index": 10,
+        "cue_id": "cue-11",
+        "speaker": "Host",
+        "text": "What is one piece of advice you give independent creators starting with almost no budget?",
+        "start_sec": 258.0,
+        "end_sec": 268.0,
+        "timestamp": "04:18",
+        "timestamp_end": "04:28",
+        "timing": "explicit"
+      },
+      {
+        "index": 11,
+        "cue_id": "cue-12",
+        "speaker": "Maya Nair",
+        "text": "Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors. Your first ten conversations teach you what questions you actually care enough to ask twice. Everything else is set dressing.",
+        "start_sec": 268.0,
+        "end_sec": 282.0,
+        "timestamp": "04:28",
+        "timestamp_end": "04:42",
+        "timing": "explicit"
+      }
+    ],
+    "has_timestamps": true,
+    "clips_json": [
+      {
+        "id": "clip-1",
+        "title": "You hand creator four hundred dollar",
+        "start_segment_idx": 2,
+        "end_segment_idx": 3,
+        "cue_ids": [
+          "cue-3",
+          "cue-4"
+        ],
+        "start_sec": 62.0,
+        "end_sec": 108.0,
+        "timestamp_start": "01:02",
+        "timestamp_end": "01:48",
+        "duration": "46s",
+        "duration_sec": 46.0,
+        "speaker": "Maya Nair",
+        "original_excerpt": "Host: That's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom. Maya Nair: Exactly. If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections. A ninety-dollar dynamic mic paired with a heavy moving blanket behind the speaker beats a flagship studio microphone in an untreated room ten times out of ten.",
+        "verified_in_transcript": true,
+        "suggested_hook": "If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections.",
+        "hook_assessment": "Strong opening phrase found directly at the start of this turn.",
+        "context": "Turn #3 from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (01:02)",
+        "reason": "Matched heuristic criteria: Strong opening, Standalone clarity, Emotional intensity, Novelty, Discussion potential",
+        "alternative_titles": [
+          "Maya Nair: You hand creator four hundred dollar",
+          "Why you hand creator four hundred dollar matters"
+        ],
+        "thumbnail_text": "YOU HAND CREATOR",
+        "editing_notes": "Trim cleanly before 'If you hand a creator a four-hundred-dollar b...'. Remove filler breaths and hold 0.5s after the closing sentence.",
+        "b_roll_suggestions": "Display a clean lower-third for Maya Nair and visual context matching 'You hand creator four hundred dollar'.",
+        "caption_draft": "From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms: If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections.",
+        "social_copy": {
+          "linkedin": "Takeaway from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (Maya Nair):\n\n\"If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections.\"\n\nWhat trade-offs have you seen here?",
+          "x_post": "\"If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections.\" — Maya Nair",
+          "short_caption": "If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution p (Clip from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms)"
+        },
+        "srt_content": "1\n00:00:00,000 --> 00:00:12,000\nHost: That's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom.\n\n2\n00:00:12,000 --> 00:00:46,000\nMaya Nair: Exactly. If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections. A ninety-dollar dynamic mic paired with a heavy moving blanket behind the speaker beats a flagship studio microphone in an untreated room ten times out of ten.\n",
+        "editorial_assessment": {
+          "heuristic_score": 98,
+          "editorial_tags": [
+            "Strong opening",
+            "Standalone clarity",
+            "Emotional intensity",
+            "Novelty",
+            "Discussion potential"
+          ],
+          "criteria_breakdown": [
+            {
+              "label": "Strong opening",
+              "met": true,
+              "weight": 15,
+              "reason": "First sentence is concise and frames a direct tension or claim."
+            },
+            {
+              "label": "Standalone clarity",
+              "met": true,
+              "weight": 15,
+              "reason": "Passage length (35–185 words) works without prior setup."
+            },
+            {
+              "label": "Emotional intensity",
+              "met": true,
+              "weight": 10,
+              "reason": "Contains candid, high-conviction, or self-correcting phrasing."
+            },
+            {
+              "label": "Novelty",
+              "met": true,
+              "weight": 10,
+              "reason": "Includes concrete contrast, specific figures, or counter-intuitive framing."
+            },
+            {
+              "label": "Discussion potential",
+              "met": true,
+              "weight": 10,
+              "reason": "Presents a debatable trade-off or clear point of view."
+            }
+          ],
+          "scoring_note": "Heuristic editorial score (0–100) derived from opening length, standalone word count, specificity, and contrast markers. It is not a prediction of views or audience retention.",
+          "timing_verified": true,
+          "duration_sec": 46.0
+        }
+      },
+      {
+        "id": "clip-2",
+        "title": "All the time until started treating",
+        "start_segment_idx": 8,
+        "end_segment_idx": 9,
+        "cue_ids": [
+          "cue-9",
+          "cue-10"
+        ],
+        "start_sec": 212.0,
+        "end_sec": 258.0,
+        "timestamp_start": "03:32",
+        "timestamp_end": "04:18",
+        "duration": "46s",
+        "duration_sec": 46.0,
+        "speaker": "Maya Nair",
+        "original_excerpt": "Host: Do you ever regret cutting a clever tangent just to keep an episode tight? Maya Nair: All the time, until I started treating the cutting room as a second writing pass rather than a trash can. A tangent that derails a forty-minute arc might be the cleanest ninety-second standalone clip you publish all month. Good conversations deserve a second life—just not always in the exact order they were recorded.",
+        "verified_in_transcript": true,
+        "suggested_hook": "All the time, until I started treating the cutting room as a second writing pass rather than a trash can.",
+        "hook_assessment": "Strong opening phrase found directly at the start of this turn.",
+        "context": "Turn #9 from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (03:32)",
+        "reason": "Matched heuristic criteria: Strong opening, Standalone clarity, Emotional intensity, Novelty, Discussion potential",
+        "alternative_titles": [
+          "Maya Nair: All the time until started treating",
+          "Why all the time until started treating matters"
+        ],
+        "thumbnail_text": "ALL THE TIME",
+        "editing_notes": "Trim cleanly before 'All the time, until I started treating the cu...'. Remove filler breaths and hold 0.5s after the closing sentence.",
+        "b_roll_suggestions": "Display a clean lower-third for Maya Nair and visual context matching 'All the time until started treating'.",
+        "caption_draft": "From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms: All the time, until I started treating the cutting room as a second writing pass rather than a trash can.",
+        "social_copy": {
+          "linkedin": "Takeaway from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (Maya Nair):\n\n\"All the time, until I started treating the cutting room as a second writing pass rather than a trash can.\"\n\nWhat trade-offs have you seen here?",
+          "x_post": "\"All the time, until I started treating the cutting room as a second writing pass rather than a trash can.\" — Maya Nair",
+          "short_caption": "All the time, until I started treating the cutting room as a second writing pass rather than a trash can. (Clip from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms)"
+        },
+        "srt_content": "1\n00:00:00,000 --> 00:00:08,000\nHost: Do you ever regret cutting a clever tangent just to keep an episode tight?\n\n2\n00:00:08,000 --> 00:00:46,000\nMaya Nair: All the time, until I started treating the cutting room as a second writing pass rather than a trash can. A tangent that derails a forty-minute arc might be the cleanest ninety-second standalone clip you publish all month. Good conversations deserve a second life—just not always in the exact order they were recorded.\n",
+        "editorial_assessment": {
+          "heuristic_score": 98,
+          "editorial_tags": [
+            "Strong opening",
+            "Standalone clarity",
+            "Emotional intensity",
+            "Novelty",
+            "Discussion potential"
+          ],
+          "criteria_breakdown": [
+            {
+              "label": "Strong opening",
+              "met": true,
+              "weight": 15,
+              "reason": "First sentence is concise and frames a direct tension or claim."
+            },
+            {
+              "label": "Standalone clarity",
+              "met": true,
+              "weight": 15,
+              "reason": "Passage length (35–185 words) works without prior setup."
+            },
+            {
+              "label": "Emotional intensity",
+              "met": true,
+              "weight": 10,
+              "reason": "Contains candid, high-conviction, or self-correcting phrasing."
+            },
+            {
+              "label": "Novelty",
+              "met": true,
+              "weight": 10,
+              "reason": "Includes concrete contrast, specific figures, or counter-intuitive framing."
+            },
+            {
+              "label": "Discussion potential",
+              "met": true,
+              "weight": 10,
+              "reason": "Presents a debatable trade-off or clear point of view."
+            }
+          ],
+          "scoring_note": "Heuristic editorial score (0–100) derived from opening length, standalone word count, specificity, and contrast markers. It is not a prediction of views or audience retention.",
+          "timing_verified": true,
+          "duration_sec": 46.0
+        }
+      },
+      {
+        "id": "clip-3",
+        "title": "Because podcasters dont quit shows over",
+        "start_segment_idx": 4,
+        "end_segment_idx": 5,
+        "cue_ids": [
+          "cue-5",
+          "cue-6"
+        ],
+        "start_sec": 108.0,
+        "end_sec": 161.0,
+        "timestamp_start": "01:48",
+        "timestamp_end": "02:41",
+        "duration": "53s",
+        "duration_sec": 53.0,
+        "speaker": "Maya Nair",
+        "original_excerpt": "Host: Why did Loomcraft abandon wireless USB receivers for your second hardware prototype? Maya Nair: Because podcasters don't quit shows over a three-decibel difference in noise floor. They quit because a firmware update dropped their channel twenty minutes into the best interview of their year. Reliability is an acoustic feature. When a host stops worrying about battery percentage or Bluetooth interference, they actually listen to the person sitting across the table—and that's where the real conversation starts.",
+        "verified_in_transcript": true,
+        "suggested_hook": "Because podcasters don't quit shows over a three-decibel difference in noise floor.",
+        "hook_assessment": "Strong opening phrase found directly at the start of this turn.",
+        "context": "Turn #5 from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (01:48)",
+        "reason": "Matched heuristic criteria: Strong opening, Standalone clarity, Emotional intensity, Discussion potential",
+        "alternative_titles": [
+          "Maya Nair: Because podcasters dont quit shows over",
+          "Why because podcasters dont quit shows over matters"
+        ],
+        "thumbnail_text": "BECAUSE PODCASTERS DONT",
+        "editing_notes": "Trim cleanly before 'Because podcasters don't quit shows over a th...'. Remove filler breaths and hold 0.5s after the closing sentence.",
+        "b_roll_suggestions": "Display a clean lower-third for Maya Nair and visual context matching 'Because podcasters dont quit shows over'.",
+        "caption_draft": "From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms: Because podcasters don't quit shows over a three-decibel difference in noise floor.",
+        "social_copy": {
+          "linkedin": "Takeaway from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (Maya Nair):\n\n\"Because podcasters don't quit shows over a three-decibel difference in noise floor.\"\n\nWhat trade-offs have you seen here?",
+          "x_post": "\"Because podcasters don't quit shows over a three-decibel difference in noise floor.\" — Maya Nair",
+          "short_caption": "Because podcasters don't quit shows over a three-decibel difference in noise floor. (Clip from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms)"
+        },
+        "srt_content": "1\n00:00:00,000 --> 00:00:10,000\nHost: Why did Loomcraft abandon wireless USB receivers for your second hardware prototype?\n\n2\n00:00:10,000 --> 00:00:53,000\nMaya Nair: Because podcasters don't quit shows over a three-decibel difference in noise floor. They quit because a firmware update dropped their channel twenty minutes into the best interview of their year. Reliability is an acoustic feature. When a host stops worrying about battery percentage or Bluetooth interference, they actually listen to the person sitting across the table—and that's where the real conversation starts.\n",
+        "editorial_assessment": {
+          "heuristic_score": 95,
+          "editorial_tags": [
+            "Strong opening",
+            "Standalone clarity",
+            "Emotional intensity",
+            "Discussion potential"
+          ],
+          "criteria_breakdown": [
+            {
+              "label": "Strong opening",
+              "met": true,
+              "weight": 15,
+              "reason": "First sentence is concise and frames a direct tension or claim."
+            },
+            {
+              "label": "Standalone clarity",
+              "met": true,
+              "weight": 15,
+              "reason": "Passage length (35–185 words) works without prior setup."
+            },
+            {
+              "label": "Emotional intensity",
+              "met": true,
+              "weight": 10,
+              "reason": "Contains candid, high-conviction, or self-correcting phrasing."
+            },
+            {
+              "label": "Novelty",
+              "met": false,
+              "weight": 10,
+              "reason": "Includes concrete contrast, specific figures, or counter-intuitive framing."
+            },
+            {
+              "label": "Discussion potential",
+              "met": true,
+              "weight": 10,
+              "reason": "Presents a debatable trade-off or clear point of view."
+            }
+          ],
+          "scoring_note": "Heuristic editorial score (0–100) derived from opening length, standalone word count, specificity, and contrast markers. It is not a prediction of views or audience retention.",
+          "timing_verified": true,
+          "duration_sec": 53.0
+        }
+      },
+      {
+        "id": "clip-4",
+        "title": "Record ten episodes before you design",
+        "start_segment_idx": 10,
+        "end_segment_idx": 11,
+        "cue_ids": [
+          "cue-11",
+          "cue-12"
+        ],
+        "start_sec": 258.0,
+        "end_sec": 282.0,
+        "timestamp_start": "04:18",
+        "timestamp_end": "04:42",
+        "duration": "24s",
+        "duration_sec": 24.0,
+        "speaker": "Maya Nair",
+        "original_excerpt": "Host: What is one piece of advice you give independent creators starting with almost no budget? Maya Nair: Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors. Your first ten conversations teach you what questions you actually care enough to ask twice. Everything else is set dressing.",
+        "verified_in_transcript": true,
+        "suggested_hook": "Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors.",
+        "hook_assessment": "Strong opening phrase found directly at the start of this turn.",
+        "context": "Turn #11 from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (04:18)",
+        "reason": "Matched heuristic criteria: Strong opening, Standalone clarity, Emotional intensity, Novelty",
+        "alternative_titles": [
+          "Maya Nair: Record ten episodes before you design",
+          "Why record ten episodes before you design matters"
+        ],
+        "thumbnail_text": "RECORD TEN EPISODES",
+        "editing_notes": "Trim cleanly before 'Record ten episodes before you design cover a...'. Remove filler breaths and hold 0.5s after the closing sentence.",
+        "b_roll_suggestions": "Display a clean lower-third for Maya Nair and visual context matching 'Record ten episodes before you design'.",
+        "caption_draft": "From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms: Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors.",
+        "social_copy": {
+          "linkedin": "Takeaway from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (Maya Nair):\n\n\"Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors.\"\n\nWhat trade-offs have you seen here?",
+          "x_post": "\"Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors.\" — Maya Nair",
+          "short_caption": "Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors. (Clip from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms)"
+        },
+        "srt_content": "1\n00:00:00,000 --> 00:00:10,000\nHost: What is one piece of advice you give independent creators starting with almost no budget?\n\n2\n00:00:10,000 --> 00:00:24,000\nMaya Nair: Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors. Your first ten conversations teach you what questions you actually care enough to ask twice. Everything else is set dressing.\n",
+        "editorial_assessment": {
+          "heuristic_score": 95,
+          "editorial_tags": [
+            "Strong opening",
+            "Standalone clarity",
+            "Emotional intensity",
+            "Novelty"
+          ],
+          "criteria_breakdown": [
+            {
+              "label": "Strong opening",
+              "met": true,
+              "weight": 15,
+              "reason": "First sentence is concise and frames a direct tension or claim."
+            },
+            {
+              "label": "Standalone clarity",
+              "met": true,
+              "weight": 15,
+              "reason": "Passage length (35–185 words) works without prior setup."
+            },
+            {
+              "label": "Emotional intensity",
+              "met": true,
+              "weight": 10,
+              "reason": "Contains candid, high-conviction, or self-correcting phrasing."
+            },
+            {
+              "label": "Novelty",
+              "met": true,
+              "weight": 10,
+              "reason": "Includes concrete contrast, specific figures, or counter-intuitive framing."
+            },
+            {
+              "label": "Discussion potential",
+              "met": false,
+              "weight": 10,
+              "reason": "Presents a debatable trade-off or clear point of view."
+            }
+          ],
+          "scoring_note": "Heuristic editorial score (0–100) derived from opening length, standalone word count, specificity, and contrast markers. It is not a prediction of views or audience retention.",
+          "timing_verified": true,
+          "duration_sec": 24.0
+        }
+      }
+    ],
+    "shortlisted_clips_json": [],
+    "is_sample": true,
+    "execution_mode": "demo"
+  },
+  "dossier": {
+    "guest_name": "Maya Nair",
+    "company": "Loomcraft Audio (Fictional Demo)",
+    "execution_mode": "demo",
+    "is_sample": true,
+    "notice": "Curated fictional demonstration dossier. Use live guest research for real guests.",
+    "summary": "Maya Nair is a fictional acoustic designer and co-founder of Loomcraft Audio, a small hardware workshop known for rugged dynamic podcast microphones and room-first recording guides. Before founding Loomcraft, she spent six years capturing environmental field recordings across coastal transit hubs in Kochi.",
+    "verified_background": [
+      {
+        "fact": "Spent six years doing environmental field recording before moving into podcast hardware design.",
+        "source_label": "Demo Show Notes — Ep. 014",
+        "source_url": null,
+        "verified": true
+      },
+      {
+        "fact": "Co-founded Loomcraft Audio (fictional demo company) focusing on dynamic broadcast microphones and wired reliability.",
+        "source_label": "Demo Production Brief",
+        "source_url": null,
+        "verified": true
+      },
+      {
+        "fact": "Advocates room-treatment basics and mic placement over expensive condenser upgrades in untreated rooms.",
+        "source_label": "Ep. 014 Transcript [00:01:14]",
+        "source_url": null,
+        "verified": true
+      }
+    ],
+    "career_timeline": [
+      {
+        "year": "Year 1–6",
+        "event": "Environmental field recordist capturing transit, harbor, and monsoon soundscapes."
+      },
+      {
+        "year": "Year 7",
+        "event": "Co-founded Loomcraft Audio after noticing podcasters struggling in bare apartments."
+      },
+      {
+        "year": "Year 9",
+        "event": "Shifted hardware roadmap away from wireless USB dongles toward zero-dropout wired XLR/USB-C."
+      }
+    ],
+    "themes": [
+      "Room acoustics before microphone upgrades",
+      "Hardware reliability as an editorial enabler",
+      "Treating editing as a second writing pass",
+      "Why first-time creators over-invest in set dressing"
+    ],
+    "discussion_angles": [
+      "Challenge the spec-sheet arms race in creator gear reviews.",
+      "Explore how technical friction breaks host listening during sensitive interviews.",
+      "Compare field recording patience with long-form podcast pacing."
+    ],
+    "sources": [
+      {
+        "title": "Curated Demo Brief — Ep. 014 Production Notes (Fictional)",
+        "url": "",
+        "snippet": "Fictional demonstration material prepared for PodcastOS onboarding without API keys.",
+        "provider": "curated_demo"
+      }
+    ],
+    "podcast_brief": "Suggested interview arc (AI/Curated Demo angle): Start with sensory details from her Kochi field-recording years, pivot to why expensive microphones fail in untreated bedrooms, and close on how editing choices preserve real human hesitation.",
+    "questions": [
+      {
+        "category": "Ice Breakers",
+        "questions": [
+          "What sound from a 5 AM ferry jetty still shows up in how you tune microphones today?",
+          "What is the most overhyped piece of creator gear you see in beginner setups?",
+          "When you listen to a new podcast for ten seconds, what room mistake gives it away immediately?",
+          "What non-audio craft taught you the most about patience?",
+          "Do you ever miss working completely outside of studios?"
+        ]
+      },
+      {
+        "category": "Craft & Origins",
+        "questions": [
+          "What broke during an early recording session that convinced you to start Loomcraft?",
+          "How did field recording change your definition of silence?",
+          "Why do noise-gate plugins often hurt voice presence more than room echo does?",
+          "What was the hardest hardware engineering compromise on your first prototype?",
+          "Who taught you how to listen critically without obsessing over frequency charts?"
+        ]
+      },
+      {
+        "category": "Product Strategy",
+        "questions": [
+          "Why did you drop wireless receivers even though creators constantly ask for fewer cables?",
+          "How do you convince a buyer that a $90 dynamic mic beats a $400 condenser in their bedroom?",
+          "What did customer support tickets teach you that lab testing missed?",
+          "Where do you draw the line between beginner-friendly defaults and pro controls?",
+          "How do you price small-batch hardware without chasing venture scale?"
+        ]
+      },
+      {
+        "category": "Editing & Storytelling",
+        "questions": [
+          "Why do you treat the cutting room as a second writing pass?",
+          "When a guest corrects themselves mid-sentence, why is that moment worth protecting?",
+          "How do you rescue a great tangent without bloating the main episode arc?",
+          "What makes a 60-second clip feel complete without sounding clickbaity?",
+          "What editing habit do most podcast teams overdo?"
+        ]
+      },
+      {
+        "category": "Contrarian & Future",
+        "questions": [
+          "Why should new podcasters record ten episodes before buying acoustic foam or cover art?",
+          "Will AI voice cleanup make acoustic discipline irrelevant—or make authentic rooms more recognizable?",
+          "What conventional podcast growth advice should creators ignore in year one?",
+          "How does hardware reliability change the emotional safety of an interview?",
+          "If you were starting a show tomorrow with one laptop and one mic, what format would you pick?"
+        ]
+      }
+    ]
+  },
+  "drafts": {
+    "clip-1": {
+      "source_passage": "Host: That's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom. Maya Nair: Exactly. If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections. A ninety-dollar dynamic mic paired with a heavy moving blanket behind the speaker beats a flagship studio microphone in an untreated room ten times out of ten.",
+      "source_episode": "Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms",
+      "style": "Conversational",
+      "linkedin_post": "Something we discussed in Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms stuck with me:\n\nThat's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom.\n\nFrom the conversation:\n• Exactly.\n• If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections.\n• A ninety-dollar dynamic mic paired with a heavy moving blanket behind the speaker beats a flagship studio microphone in an untreated room ten times out of ten.\n\nWhat stands out most to you from this point?",
+      "twitter_thread": [
+        "A thread from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (Conversational edit):\n\nThat's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom.",
+        "1/ Exactly.",
+        "2/ If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections.",
+        "3/ A ninety-dollar dynamic mic paired with a heavy moving blanket behind the speaker beats a flagship studio microphone in an untreated room ten times out of ten.",
+        "End of notes from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms.\n\nWhat stands out most to you from this point?"
+      ],
+      "newsletter": "Subject: Notes from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms\n\nHere is a focused passage from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms that deserves a closer read:\n\n\"That's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom.\"\n\nKey points directly from the conversation:\n• Exactly.\n• If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections.\n• A ninety-dollar dynamic mic paired with a heavy moving blanket behind the speaker beats a flagship studio microphone in an untreated room ten times out of ten.\n\nQuestion for readers: What stands out most to you from this point?",
+      "linkedin_carousel": [
+        {
+          "slide_number": 1,
+          "title": "Opening Premise",
+          "content": "That's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom."
+        },
+        {
+          "slide_number": 2,
+          "title": "Core Observation",
+          "content": "Exactly."
+        },
+        {
+          "slide_number": 3,
+          "title": "Key Contrast",
+          "content": "If you hand a creator a four-hundred-dollar bright condenser mic inside a bare concrete apartment, all you did was buy a higher-resolution photograph of their drywall reflections."
+        },
+        {
+          "slide_number": 4,
+          "title": "Practical Detail",
+          "content": "A ninety-dollar dynamic mic paired with a heavy moving blanket behind the speaker beats a flagship studio microphone in an untreated room ten times out of ten."
+        },
+        {
+          "slide_number": 5,
+          "title": "Discussion Prompt",
+          "content": "What stands out most to you from this point?"
+        }
+      ],
+      "short_caption": "That's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom. — From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms. What stands out most to you from this point?",
+      "hooks": [
+        "That's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom.",
+        "Exactly.",
+        "From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms: That's the exact trap beginners fall into—buying an expensive condenser mic for an echoey bedroom."
+      ],
+      "execution_mode": "demo",
+      "is_sample": true,
+      "notice": "Fictional sample draft. Edit and review before use."
+    },
+    "clip-2": {
+      "source_passage": "Host: Do you ever regret cutting a clever tangent just to keep an episode tight? Maya Nair: All the time, until I started treating the cutting room as a second writing pass rather than a trash can. A tangent that derails a forty-minute arc might be the cleanest ninety-second standalone clip you publish all month. Good conversations deserve a second life—just not always in the exact order they were recorded.",
+      "source_episode": "Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms",
+      "style": "Conversational",
+      "linkedin_post": "Something we discussed in Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms stuck with me:\n\nDo you ever regret cutting a clever tangent just to keep an episode tight?\n\nFrom the conversation:\n• All the time, until I started treating the cutting room as a second writing pass rather than a trash can.\n• A tangent that derails a forty-minute arc might be the cleanest ninety-second standalone clip you publish all month.\n• Good conversations deserve a second life—just not always in the exact order they were recorded.\n\nWhat stands out most to you from this point?",
+      "twitter_thread": [
+        "A thread from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (Conversational edit):\n\nDo you ever regret cutting a clever tangent just to keep an episode tight?",
+        "1/ All the time, until I started treating the cutting room as a second writing pass rather than a trash can.",
+        "2/ A tangent that derails a forty-minute arc might be the cleanest ninety-second standalone clip you publish all month.",
+        "3/ Good conversations deserve a second life—just not always in the exact order they were recorded.",
+        "End of notes from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms.\n\nWhat stands out most to you from this point?"
+      ],
+      "newsletter": "Subject: Notes from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms\n\nHere is a focused passage from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms that deserves a closer read:\n\n\"Do you ever regret cutting a clever tangent just to keep an episode tight?\"\n\nKey points directly from the conversation:\n• All the time, until I started treating the cutting room as a second writing pass rather than a trash can.\n• A tangent that derails a forty-minute arc might be the cleanest ninety-second standalone clip you publish all month.\n• Good conversations deserve a second life—just not always in the exact order they were recorded.\n\nQuestion for readers: What stands out most to you from this point?",
+      "linkedin_carousel": [
+        {
+          "slide_number": 1,
+          "title": "Opening Premise",
+          "content": "Do you ever regret cutting a clever tangent just to keep an episode tight?"
+        },
+        {
+          "slide_number": 2,
+          "title": "Core Observation",
+          "content": "All the time, until I started treating the cutting room as a second writing pass rather than a trash can."
+        },
+        {
+          "slide_number": 3,
+          "title": "Key Contrast",
+          "content": "A tangent that derails a forty-minute arc might be the cleanest ninety-second standalone clip you publish all month."
+        },
+        {
+          "slide_number": 4,
+          "title": "Practical Detail",
+          "content": "Good conversations deserve a second life—just not always in the exact order they were recorded."
+        },
+        {
+          "slide_number": 5,
+          "title": "Discussion Prompt",
+          "content": "What stands out most to you from this point?"
+        }
+      ],
+      "short_caption": "Do you ever regret cutting a clever tangent just to keep an episode tight? — From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms. What stands out most to you from this point?",
+      "hooks": [
+        "Do you ever regret cutting a clever tangent just to keep an episode tight?",
+        "All the time, until I started treating the cutting room as a second writing pass rather than a trash can.",
+        "From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms: Do you ever regret cutting a clever tangent just to keep an episode tight?"
+      ],
+      "execution_mode": "demo",
+      "is_sample": true,
+      "notice": "Fictional sample draft. Edit and review before use."
+    },
+    "clip-3": {
+      "source_passage": "Host: Why did Loomcraft abandon wireless USB receivers for your second hardware prototype? Maya Nair: Because podcasters don't quit shows over a three-decibel difference in noise floor. They quit because a firmware update dropped their channel twenty minutes into the best interview of their year. Reliability is an acoustic feature. When a host stops worrying about battery percentage or Bluetooth interference, they actually listen to the person sitting across the table—and that's where the real conversation starts.",
+      "source_episode": "Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms",
+      "style": "Conversational",
+      "linkedin_post": "Something we discussed in Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms stuck with me:\n\nWhy did Loomcraft abandon wireless USB receivers for your second hardware prototype?\n\nFrom the conversation:\n• Because podcasters don't quit shows over a three-decibel difference in noise floor.\n• They quit because a firmware update dropped their channel twenty minutes into the best interview of their year.\n• Reliability is an acoustic feature.\n\nWhat stands out most to you from this point?",
+      "twitter_thread": [
+        "A thread from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (Conversational edit):\n\nWhy did Loomcraft abandon wireless USB receivers for your second hardware prototype?",
+        "1/ Because podcasters don't quit shows over a three-decibel difference in noise floor.",
+        "2/ They quit because a firmware update dropped their channel twenty minutes into the best interview of their year.",
+        "3/ Reliability is an acoustic feature.",
+        "End of notes from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms.\n\nWhat stands out most to you from this point?"
+      ],
+      "newsletter": "Subject: Notes from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms\n\nHere is a focused passage from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms that deserves a closer read:\n\n\"Why did Loomcraft abandon wireless USB receivers for your second hardware prototype?\"\n\nKey points directly from the conversation:\n• Because podcasters don't quit shows over a three-decibel difference in noise floor.\n• They quit because a firmware update dropped their channel twenty minutes into the best interview of their year.\n• Reliability is an acoustic feature.\n\nQuestion for readers: What stands out most to you from this point?",
+      "linkedin_carousel": [
+        {
+          "slide_number": 1,
+          "title": "Opening Premise",
+          "content": "Why did Loomcraft abandon wireless USB receivers for your second hardware prototype?"
+        },
+        {
+          "slide_number": 2,
+          "title": "Core Observation",
+          "content": "Because podcasters don't quit shows over a three-decibel difference in noise floor."
+        },
+        {
+          "slide_number": 3,
+          "title": "Key Contrast",
+          "content": "They quit because a firmware update dropped their channel twenty minutes into the best interview of their year."
+        },
+        {
+          "slide_number": 4,
+          "title": "Practical Detail",
+          "content": "Reliability is an acoustic feature."
+        },
+        {
+          "slide_number": 5,
+          "title": "Discussion Prompt",
+          "content": "What stands out most to you from this point?"
+        }
+      ],
+      "short_caption": "Why did Loomcraft abandon wireless USB receivers for your second hardware prototype? — From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms. What stands out most to you from this point?",
+      "hooks": [
+        "Why did Loomcraft abandon wireless USB receivers for your second hardware prototype?",
+        "Because podcasters don't quit shows over a three-decibel difference in noise floor.",
+        "From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms: Why did Loomcraft abandon wireless USB receivers for your second hardware prototype?"
+      ],
+      "execution_mode": "demo",
+      "is_sample": true,
+      "notice": "Fictional sample draft. Edit and review before use."
+    },
+    "clip-4": {
+      "source_passage": "Host: What is one piece of advice you give independent creators starting with almost no budget? Maya Nair: Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors. Your first ten conversations teach you what questions you actually care enough to ask twice. Everything else is set dressing.",
+      "source_episode": "Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms",
+      "style": "Conversational",
+      "linkedin_post": "Something we discussed in Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms stuck with me:\n\nWhat is one piece of advice you give independent creators starting with almost no budget?\n\nFrom the conversation:\n• Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors.\n• Your first ten conversations teach you what questions you actually care enough to ask twice.\n• Everything else is set dressing.\n\nWhat stands out most to you from this point?",
+      "twitter_thread": [
+        "A thread from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms (Conversational edit):\n\nWhat is one piece of advice you give independent creators starting with almost no budget?",
+        "1/ Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors.",
+        "2/ Your first ten conversations teach you what questions you actually care enough to ask twice.",
+        "3/ Everything else is set dressing.",
+        "End of notes from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms.\n\nWhat stands out most to you from this point?"
+      ],
+      "newsletter": "Subject: Notes from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms\n\nHere is a focused passage from Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms that deserves a closer read:\n\n\"What is one piece of advice you give independent creators starting with almost no budget?\"\n\nKey points directly from the conversation:\n• Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors.\n• Your first ten conversations teach you what questions you actually care enough to ask twice.\n• Everything else is set dressing.\n\nQuestion for readers: What stands out most to you from this point?",
+      "linkedin_carousel": [
+        {
+          "slide_number": 1,
+          "title": "Opening Premise",
+          "content": "What is one piece of advice you give independent creators starting with almost no budget?"
+        },
+        {
+          "slide_number": 2,
+          "title": "Core Observation",
+          "content": "Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors."
+        },
+        {
+          "slide_number": 3,
+          "title": "Key Contrast",
+          "content": "Your first ten conversations teach you what questions you actually care enough to ask twice."
+        },
+        {
+          "slide_number": 4,
+          "title": "Practical Detail",
+          "content": "Everything else is set dressing."
+        },
+        {
+          "slide_number": 5,
+          "title": "Discussion Prompt",
+          "content": "What stands out most to you from this point?"
+        }
+      ],
+      "short_caption": "What is one piece of advice you give independent creators starting with almost no budget? — From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms. What stands out most to you from this point?",
+      "hooks": [
+        "What is one piece of advice you give independent creators starting with almost no budget?",
+        "Record ten episodes before you design cover art, buy acoustic foam panels, or shop for sponsors.",
+        "From Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms: What is one piece of advice you give independent creators starting with almost no budget?"
+      ],
+      "execution_mode": "demo",
+      "is_sample": true,
+      "notice": "Fictional sample draft. Edit and review before use."
+    }
+  },
+  "partnership": {
+    "verified_brand_facts": {
+      "scrape_status": "demo",
+      "source_url": null,
+      "page_title": "FieldTone Acoustic Panels (Fictional Demo Sponsor)",
+      "facts": [
+        "Fictional demo sponsor: portable acoustic baffles and desk isolation stands for home podcast studios."
+      ],
+      "note": "Curated fictional demo sponsor — no live external site scraped."
+    },
+    "metrics_calculation": {
+      "has_user_metrics": true,
+      "summary": "Transparent calculation derived solely from your supplied inputs (hypothetical planning math, not guaranteed outcomes).",
+      "breakdown": [
+        {
+          "label": "Supplied monthly episode reach",
+          "value": "18,000 downloads/views",
+          "formula": "User input"
+        },
+        {
+          "label": "Calculated sponsorship fee at target CPM",
+          "value": "$396.00",
+          "formula": "(18,000 / 1,000) × $22.00 CPM"
+        },
+        {
+          "label": "Hypothetical click volume at supplied CTR",
+          "value": "~216 visits",
+          "formula": "18,000 × 1.20%"
+        },
+        {
+          "label": "Creator audience notes",
+          "value": "Independent audio engineers, podcast producers, and field recordists (hypothetical demo input)",
+          "formula": "User input"
+        }
+      ]
+    },
+    "brand_overview": "Fictional demo sponsor: portable acoustic baffles and desk isolation stands for home podcast studios.",
+    "audience_alignment": "Qualitative alignment hypothesis (AI/template suggestion): Position FieldTone Acoustic Panels (Demo) around 'Direct trials from podcasters setting up home studios' within the context of Maya Nair (Ep. 014 — Field Recording & Designing Quiet Rooms), connecting the host-read integration to real listener workflows rather than generic ad copy.",
+    "cold_email": "Subject: Episode partnership idea for FieldTone Acoustic Panels (Demo) (Maya Nair (Ep. 014 — Field Recording & Designing Quiet Rooms))\n\nHi FieldTone Acoustic Panels (Demo) Partnerships Team,\n\nWe are preparing an upcoming episode featuring Maya Nair (Ep. 014 — Field Recording & Designing Quiet Rooms), exploring themes closely aligned with FieldTone Acoustic Panels (Demo)'s focus on Direct trials from podcasters setting up home studios.\n\nShow snapshot: Supplied monthly episode reach: 18,000 downloads/views | Calculated sponsorship fee at target CPM: $396.00 | Hypothetical click volume at supplied CTR: ~216 visits | Creator audience notes: Independent audio engineers, podcast producers, and field recordists (hypothetical demo input)\n\nRather than a generic ad spot, we'd love to propose a 60-second host-read integration paired with a dedicated show-notes link and a companion short clip.\n\nIf this aligns with your upcoming campaign calendar, I'd be glad to share our episode outline and open dates.\n\nBest,\n[Your Name]\n[Your Show Name]",
+    "follow_up_email": "Subject: Re: Episode partnership idea for FieldTone Acoustic Panels (Demo)\n\nHi FieldTone Acoustic Panels (Demo) Team,\n\nFollowing up briefly on the upcoming Maya Nair (Ep. 014 — Field Recording & Designing Quiet Rooms) episode in case sponsorship slots for this month are still under review.\n\nHappy to send over a 1-page media kit or tailor a mid-roll script concept if helpful.\n\nBest,\n[Your Name]",
+    "linkedin_message": "Hi FieldTone Acoustic Panels (Demo) team — we're recording a conversation with Maya Nair (Ep. 014 — Field Recording & Designing Quiet Rooms) soon and think a natural host-read integration around Direct trials from podcasters setting up home studios could fit well. Open to seeing a quick episode outline?",
+    "partnership_concepts": [
+      "Mid-roll host-read integration (45–60s) framed around a specific listener pain point FieldTone Acoustic Panels (Demo) solves.",
+      "Companion newsletter & show-notes placement with a dedicated UTM tracking link.",
+      "Optional co-branded takeaway card or transcript highlight clip when publishing episode shorts."
+    ],
+    "meeting_agenda": [
+      "1. Confirm campaign goal, target listener profile, and call-to-action.",
+      "2. Walk through episode topic and natural host-read transition.",
+      "3. Review attribution setup (custom URL, promo code, or UTM tags).",
+      "4. Align on recording timeline, draft approval, and publication date."
+    ],
+    "execution_mode": "demo",
+    "is_sample": true,
+    "notice": "Curated fictional demo outreach package paired with Episode 014. Metrics shown are clearly labelled demo inputs."
+  }
+}

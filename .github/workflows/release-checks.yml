@@ -1,0 +1,75 @@
+name: Release checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.15'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.18.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: python -m pip install --require-hashes -r backend/requirements.txt
+      - run: python -m pip install pytest==9.2.0 httpx==0.29.0
+      - run: python -m pytest --junitxml=backend-tests.xml
+      - run: python -m tests.generate_demo --check
+      - run: python -m tests.benchmark_sample
+      - run: npm ci
+        working-directory: frontend
+      - run: npm audit --audit-level=high
+        working-directory: frontend
+      - run: npm run lint
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+      - run: npm run typecheck
+        working-directory: frontend
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps --only-shell chromium
+        working-directory: frontend
+      - if: runner.os == 'Windows'
+        run: npx playwright install --only-shell chromium
+        working-directory: frontend
+      - run: npm run test:release
+        working-directory: frontend
+        env:
+          PODCASTOS_TEST_PYTHON: python
+      - if: runner.os == 'Linux'
+        name: Verify the staged buyer install
+        run: |
+          python scripts/buyer_package.py --stage "$RUNNER_TEMP/podcastos-buyer"
+          npm ci --prefix "$RUNNER_TEMP/podcastos-buyer/frontend"
+          NEXT_TELEMETRY_DISABLED=1 npm --prefix "$RUNNER_TEMP/podcastos-buyer/frontend" run build
+          python scripts/smoke_buyer.py "$RUNNER_TEMP/podcastos-buyer"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-tests-${{ matrix.os }}
+          path: backend-tests.xml
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify clean Compose install and data after container recreation
+        run: |
+          python scripts/buyer_package.py --stage "$RUNNER_TEMP/podcastos-compose"
+          python scripts/smoke_compose.py "$RUNNER_TEMP/podcastos-compose"

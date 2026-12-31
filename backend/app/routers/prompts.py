@@ -23,6 +23,8 @@ def get_prompts(
 
 @router.post("", response_model=schemas.PromptResponse)
 def create_prompt(payload: schemas.PromptCreate, db: Session = Depends(get_db)):
+    if not all(value.strip() for value in (payload.title, payload.prompt_text, payload.category)):
+        raise HTTPException(422, "Title, text and category are required.")
     prompt = models.Prompt(
         title=payload.title.strip(),
         prompt_text=payload.prompt_text.strip(),
@@ -42,6 +44,9 @@ def update_prompt(prompt_id: int, payload: schemas.PromptUpdate, db: Session = D
     if not prompt:
         raise HTTPException(status_code=404, detail="Prompt not found")
     data = payload.model_dump(exclude_unset=True)
+    for key in ("title", "prompt_text", "category"):
+        if key in data and not (data[key] or "").strip():
+            raise HTTPException(422, "Title, text and category must contain text.")
     for k, v in data.items():
         setattr(prompt, k, v)
     db.commit()

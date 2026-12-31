@@ -1,123 +1,85 @@
-# PodcastOS — The Cutting Room
+# PodcastOS
 
-**"Good conversations deserve a second life."**
+PodcastOS turns transcripts into source-backed clip candidates and an editor handoff. Import UTF-8 TXT, SRT or VTT, inspect and shortlist cuts, and export Markdown, CSV, JSON or SRT. The workspace also holds guest plans, written drafts, prompts and searchable documents.
 
-PodcastOS is an episode-centric AI-assisted production workspace for podcast creators, YouTubers, and content teams. It moves an episode from guest research and interview planning to transcript cutting, conversation search, multi-format repurposing, and sponsor outreach—without fabricating transcripts, timestamps, or viral predictions.
+## Private installation
 
-Made for curious creators, by SiddSynth.
+Use one backend process on a trusted local machine. Keep the ports on loopback. Separate installations use separate SQLite databases and upload directories.
 
----
+### Docker Compose
 
-## Core Workspace Architecture
+With Docker Engine and Compose v2, or Docker Desktop running Linux containers, run from the repository root.
 
-1. **Studio (`/`)** — Creator home answering *"What am I working on next?"* with active episode sessions, saved clip shortlists, recent guest research, and quick start flows (new guest, transcript import, YouTube URL, or one-click curated demo).
-2. **Prepare (`/prepare`, compatible with `/research`)** — The Interview Wall: gathers available public sources (Tavily when configured, Wikipedia API, and safe URL scraping), separates verified background from AI-suggested themes and discussion angles, and pairs a 50-question bank across 10 categories with a compact, reorderable, editable Interview Shortlist.
-3. **Cutting Room (`/cutting-room`, compatible with `/shorts` & `/rajgpt`)** — The signature 4-region workspace:
-   - **Left:** Candidate clip moments ranked by transparent heuristic editorial criteria (`Strong opening`, `Standalone clarity`, `Emotional intensity`, `Novelty`, `Discussion potential`, `Context required`), with manual rank override and shortlisting.
-   - **Center:** Embedded YouTube IFrame Player API with connected Play/Pause and timestamp seeking when a YouTube video ID is available, or a clearly labelled Transcript Storyboard preview when no video file is attached.
-   - **Right:** Synchronized transcript turns, ChromaDB conversation search (**PodcastGPT**), editable clip boundary trimming (`Recalculate`), editing/B-roll notes, and shortlist exports (Markdown, JSON, and valid `.srt` subtitles only when genuine timestamps exist).
-   - **Bottom:** Proportional interactive Episode Transcript Timeline for timed transcripts, or an ordered passage strip for untimed plain text.
-4. **Repurpose (`/repurpose`, compatible with `/content`)** — Transforms transcript passages or shortlisted clips into editable drafts across LinkedIn posts, social threads, newsletters, carousel outlines, and short captions using descriptive editorial styles (`Conversational`, `Analytical`, `Story-driven`, `Punchy`, `Educational`), keeping original transcript text separate from editorial drafts.
-5. **Partnerships (`/partnerships`, compatible with `/sponsors`)** — Distinguishes retrieved brand website facts from qualitative alignment hypotheses, computes transparent CPM/CTR math only when the creator supplies real audience metrics, and generates editable outreach drafts (never auto-sent).
-6. **Tools & System:**
-   - **Knowledge Base (`/kb`):** Session-isolated document upload (`.txt`, `.md`, `.srt`, `.vtt`, `.csv`, `.pdf`, `.docx`, 10 MB limit) indexed into ChromaDB.
-   - **Prompt Library (`/prompts`):** Task-organized, editable, bookmarkable prompt templates.
-   - **Analytics (`/analytics`):** Measured run counts, measured latencies, and provider token counts only when returned by live Gemini responses (`Unavailable` otherwise).
-   - **Settings (`/settings`):** Live health diagnostics and environment status.
-
----
-
-## Execution Modes
-
-Every workflow reports its mode explicitly:
-- **Live AI Analysis (`live`):** Powered by server-side `GEMINI_API_KEY` (via `google-genai`) and optional `TAVILY_API_KEY`.
-- **Local Deterministic (`deterministic`):** Local transcript parser, heuristic editorial scoring, ChromaDB vector retrieval, Wikipedia lookup, and extractive outlines without an LLM key.
-- **Curated Demo (`demo`):** One-click fictional demonstration episode (*Ep. 014 — Maya Nair on Field Recording & Designing Quiet Rooms*) and fictional guest/sponsor demos so the workspace can be evaluated without API credentials.
-
-If a live request or YouTube transcript fetch fails, PodcastOS reports the error explicitly instead of silently substituting unrelated sample data.
-
----
-
-## Tech Stack
-
-- **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Lucide Icons
-- **Backend:** FastAPI, Python 3.11+, SQLAlchemy, SQLite (or configurable `DATABASE_URL`)
-- **AI & Retrieval:** Google GenAI SDK (`google-genai`), ChromaDB persistent vector store, `youtube-transcript-api`
-- **Document & Web Tools:** `pypdf`, `python-docx`, `beautifulsoup4`, SSRF-guarded URL validation
-
----
-
-## Local Setup
-
-### Prerequisites
-- Node.js 20+ (tested on Node 24)
-- Python 3.11+ (tested on Python 3.13)
-
-### 1. Backend
-```bash
-cd Podcast-OS
-cp backend/.env.example backend/.env
-python -m pip install -r backend/requirements.txt
-uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
+```sh
+docker compose up --build -d
+docker compose ps
 ```
 
-### 2. Frontend
-```bash
-cd Podcast-OS/frontend
-cp .env.example .env.local
-npm install
-npm run dev
+Open [Studio](http://127.0.0.1:3000) when both services are healthy. The database persists under `database/`. Use `docker compose stop` and `docker compose up -d` to restart.
+
+### Native
+
+Use Python 3.11.15 and Node.js 24.18.0. In a terminal at the repository root, run the following.
+
+Windows PowerShell
+
+```powershell
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install --require-hashes -r backend/requirements.txt
+.venv/Scripts/python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 ```
 
-Open `http://127.0.0.1:3000`. All frontend requests route through the server-side Next.js proxy `/api/backend/*` to `BACKEND_API_URL` (`http://127.0.0.1:8000` by default in development).
+Linux
 
----
+```sh
+python3.11 -m venv .venv
+.venv/bin/python -m pip install --require-hashes -r backend/requirements.txt
+.venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
+```
 
-## Deployment Guide
+If your distribution lacks Python 3.11 and you use uv, run `uv python install 3.11.15` and `"$(uv python find --managed-python 3.11.15)" -m venv .venv` to create the environment. Then run the install and server commands above. [Installing Python with uv](https://docs.astral.sh/uv/guides/install-python/)
 
-Vercel serverless functions are designed for the Next.js frontend and cannot reliably host persistent Python ChromaDB + SQLite volumes. Deploy as two connected services:
+Start the frontend in a second terminal.
 
-1. **Python Backend (Render / Railway / Fly.io / Docker):**
-   - Build from `backend/Dockerfile` or run `uvicorn backend.app.main:app --host 0.0.0.0 --port 8000` from repo root.
-   - Attach persistent disk storage mounted for `./database` and `./chroma`.
-   - Set environment variables:
-     - `APP_ENV=production`
-     - `ALLOWED_ORIGINS=https://your-vercel-app.vercel.app`
-     - `GEMINI_API_KEY=...` (optional, server-side only)
-     - `TAVILY_API_KEY=...` (optional, server-side only)
-     - `ALLOW_RUNTIME_SETTINGS_WRITE=false`
-2. **Next.js Frontend (Vercel):**
-   - Root directory: `frontend`
-   - Set server-side environment variable `BACKEND_API_URL=https://your-fastapi-service.onrender.com` (do **not** put `GEMINI_API_KEY` or `TAVILY_API_KEY` on Vercel).
-   - If `BACKEND_API_URL` is unset on Vercel, `/api/health` cleanly reports demo-only mode and the client-side **Curated Demo** remains interactive.
+```sh
+cd frontend
+npm ci
+npm run build
+npm run start -- --hostname 127.0.0.1
+```
 
----
+Open [Studio](http://127.0.0.1:3000). Import, search and template drafting work without credentials. Copy `backend/.env.example` to `backend/.env` to override data paths. Relative paths resolve at the repository root. If the backend port changes, set the server-side `BACKEND_API_URL` in `frontend/.env.local`.
 
-## Verification & Tests
+## First editor handoff
 
-- **Backend API & Security Tests:**
-  ```bash
-  python -m pytest tests/test_backend_api.py -v
-  ```
-- **Frontend Production Build:**
-  ```bash
-  cd frontend && npm run build
-  ```
-- **End-to-End Browser Verification (requires backend + frontend running):**
-  ```bash
-  node tests/verify_suite.js
-  ```
+1. Choose **Import Transcript** and select `backend/app/agents/maya.srt`, or open the built-in fictional demo.
+2. Select a candidate in Cutting Room. Review the source cues and notes, then add it to the shortlist.
+3. Open **Shortlist** to export the handoff. Subtitle cues are clamped to the cut and rebased to its start.
+4. Use **Repurpose** to draft from the clip. Review, edit, copy or export the result, and use **Save drafts to episode** to retain edits.
 
----
+Untimed TXT yields passages. Inline timestamps give known starts and provisional boundaries. SRT downloads require explicit cue bounds. With a partial cut, whole cue text stays intact because the source supplies cue-level timing. Check word boundaries against the recording. Use YouTube captions only when you have permission to process the recording. Import a local transcript if captions are unavailable.
 
-## Known Technical Limitations
+## Optional Gemini
 
-- **No In-Browser Video/Audio Rendering:** PodcastOS exports verified cut timestamps, editing notes, JSON packages, and `.srt` files for external editors (Premiere Pro, DaVinci Resolve, CapCut); it does not render or cut media files directly.
-- **YouTube Caption Dependency:** YouTube analysis requires accessible caption tracks on the video. Videos with disabled captions or region/bot blocks cannot be analyzed for spoken timestamps; creators can paste a transcript or run clearly labelled metadata topic brainstorming instead.
-- **Heuristic & Similarity Limits:** Clip scores are deterministic structural heuristics, not view/retention forecasts. ChromaDB similarity scores measure vector proximity, not factual accuracy.
-- **Session Isolation Without Accounts:** User accounts are not enforced; uploaded Knowledge Base documents and episode sessions are scoped by browser `X-Session-Id` header.
+In **Settings**, enter a key and model ID, then select **Connect and verify key**. The verification uses a synthetic prompt. By default the key stays in backend memory for the session and clears on restart. Native Windows users can opt into **Remember this key in Windows Credential Manager** for the current Windows user and workspace database path. After a restart, select **Test key** before sending a passage. **Disconnect** removes the saved entry. Linux and Docker use session storage.
 
----
+Use the **Send … to Google Gemini** checkbox to opt in each time you request a Gemini draft. Keep sensitive material local, particularly when using unpaid Gemini. Guest and brand source lookups may contact external sites when requested.
+
+[Gemini keys](https://ai.google.dev/gemini-api/docs/api-key) · [Gemini API terms](https://ai.google.dev/gemini-api/terms) · [Windows Credential Manager](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw)
+
+## Retention and upgrades
+
+Settings exports readable JSON with originals encoded in base64. For a restorable backup, stop the backend and copy `database/podcast_os.db` or the SQLite file at your configured path. To restore, stop the backend, keep a copy of the current database, and replace it with the backed-up file. Restart the backend and verify the episode, shortlist and document previews. Keep legacy `uploads/` with a pre-upgrade backup.
+
+**Delete workspace data** clears active database records, managed uploads and the Gemini connection, including its saved Windows credential. Downloaded exports and backups are separate copies.
+
+The first run imports readable legacy uploads into SQLite, rebuilds clips from the stored transcript, and removes former shared credential rows. Rotate keys that were saved with the old runtime override. The old `chroma/` folder is an offline archive. Review and remove it separately once the upgrade and backup are confirmed.
+
+## Public demo
+
+The Vercel runtime serves fixed fictional data. Preview it locally with `PODCASTOS_PUBLIC_DEMO=1` on the frontend. Sample edits are temporary. Real imports, workspace writes and key connections require the private installation.
+
+See [release verification](docs/qa-matrix.md).
 
 ## License
 

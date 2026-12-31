@@ -5,9 +5,31 @@ import { Copy, Check, ExternalLink, AlertTriangle, Calculator } from "lucide-rea
 import { useEpisode } from "@/lib/episodeContext";
 import { apiFetch } from "@/lib/api";
 import { ModeBadge } from "./ModeBadge";
+import { handleTabKeys, TabPanels, tabProps } from "@/lib/tabKeyboard";
+
+const OUTREACH_FORMATS = [
+  { id: "email", label: "Cold Email Draft" },
+  { id: "followup", label: "Follow-Up" },
+  { id: "linkedin", label: "Direct Note" },
+  { id: "concepts", label: "Partnership Ideas" },
+  { id: "agenda", label: "Call Agenda" },
+] as const;
+
+interface PartnershipDraft {
+  execution_mode: string;
+  verified_brand_facts?: { scrape_status?: string; source_url?: string | null; facts: string[]; note?: string };
+  metrics_calculation?: { summary?: string; breakdown: { label: string; value: string; formula?: string }[] };
+  brand_overview?: string;
+  audience_alignment: string;
+  cold_email: string;
+  follow_up_email: string;
+  linkedin_message: string;
+  partnership_concepts: string[];
+  meeting_agenda: string[];
+}
 
 export function PartnershipsWorkspace() {
-  const { activeEpisode } = useEpisode();
+  const { activeEpisode, health } = useEpisode();
   const [brandName, setBrandName] = useState("");
   const [brandWebsite, setBrandWebsite] = useState("");
   const [campaignGoal, setCampaignGoal] = useState("");
@@ -22,13 +44,13 @@ export function PartnershipsWorkspace() {
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [result, setResult] = useState<any | null>(null);
-  const [activeTab, setActiveTab] = useState<"email" | "followup" | "linkedin" | "concepts" | "agenda">("email");
+  const [result, setResult] = useState<PartnershipDraft | null>(null);
+  const [activeTab, setActiveTab] = useState<typeof OUTREACH_FORMATS[number]["id"]>("email");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const generateDraft = async (e?: React.FormEvent, useDemo = false) => {
     if (e) e.preventDefault();
-    if (!useDemo && !brandName.trim()) return;
+    if (!useDemo && (!brandName.trim() || health.runtime !== "private")) return;
 
     setLoading(true);
     setErrorMsg(null);
@@ -44,68 +66,32 @@ export function PartnershipsWorkspace() {
       : undefined;
 
     try {
-      const res = await apiFetch<any>("/sponsors/outreach", {
+      const res = await apiFetch<PartnershipDraft>("/sponsors/outreach", {
         method: "POST",
-        body: JSON.stringify({
-          brand_name: useDemo ? "FieldTone Acoustic Panels" : brandName.trim(),
-          brand_website: useDemo ? undefined : brandWebsite.trim() || undefined,
+        body: JSON.stringify(useDemo ? { use_demo: true, brand_name: "FieldTone Acoustic Panels" } : {
+          brand_name: brandName.trim(),
+          brand_website: brandWebsite.trim() || undefined,
           campaign_goal: campaignGoal.trim() || undefined,
           target_guest: targetGuest.trim() || activeEpisode?.guest_name || undefined,
           audience_metrics: audienceMetrics,
-          use_demo: useDemo,
         }),
       });
       setResult(res);
     } catch (err) {
-      if (useDemo) {
-        setResult({
-          execution_mode: "demo",
-          is_sample: true,
-          notice: "Curated fictional demo sponsor package (offline preview). Never sent automatically.",
-          verified_brand_facts: {
-            scrape_status: "demo",
-            source_url: null,
-            facts: ["Fictional demo sponsor: portable acoustic baffles and desk isolation stands for home podcast studios."],
-            note: "Curated fictional demo sponsor — no live external site scraped.",
-          },
-          metrics_calculation: {
-            has_user_metrics: true,
-            summary: "Hypothetical planning math from demo inputs (18,000 monthly reach × $22 CPM).",
-            breakdown: [
-              { label: "Demo monthly reach input", value: "18,000 downloads", formula: "Demo input" },
-              { label: "Calculated fee at $22 CPM", value: "$396.00", formula: "(18,000 / 1,000) × $22.00" },
-            ],
-          },
-          brand_overview: "FieldTone Acoustic Panels (fictional demo) builds compact desk acoustic baffles for independent podcasters.",
-          audience_alignment: "Qualitative alignment: Episode 014 with Maya Nair directly covers room reflections and home recording setups.",
-          cold_email:
-            "Subject: Episode 014 partnership note — room acoustics & FieldTone\n\nHi FieldTone Team,\n\nWe just recorded Ep. 014 with Maya Nair covering why room reflections matter more than mic specs in home studios.\n\nIf you're open to testing a 60-second host-read integration alongside the episode release, I'd love to share our show outline and dates.\n\nBest,\n[Your Name]",
-          follow_up_email: "Subject: Re: Episode 014 partnership note\n\nHi FieldTone Team — quick follow-up in case host-read slots for this month are still open.",
-          linkedin_message: "Hi FieldTone team — we have an upcoming episode on home studio acoustics that lines up naturally with your desk baffles. Open to seeing the outline?",
-          partnership_concepts: [
-            "60-second mid-roll host read tying directly into the room-treatment segment.",
-            "Show-notes link with dedicated UTM parameter.",
-            "Companion short clip mention.",
-          ],
-          meeting_agenda: [
-            "1. Confirm campaign goal and CTA.",
-            "2. Review episode outline and host-read angle.",
-            "3. Align on UTM/promo tracking.",
-            "4. Set recording & publish dates.",
-          ],
-        });
-      } else {
-        setErrorMsg(err instanceof Error ? err.message : "Could not draft partnership package.");
-      }
+      setErrorMsg(err instanceof Error ? err.message : "Could not prepare partnership drafts. Try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const copyText = (txt: string, key: string) => {
-    navigator.clipboard.writeText(txt);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1800);
+  const copyText = async (txt: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      setErrorMsg("Clipboard unavailable. Copy the draft manually.");
+    }
   };
 
   return (
@@ -247,14 +233,17 @@ export function PartnershipsWorkspace() {
           <span className="text-xs text-[#686872]">
             PodcastOS drafts proposals for your review and never sends emails automatically.
           </span>
-          <button type="submit" disabled={loading || !brandName.trim()} className="btn-pink px-5 py-2.5 rounded-xl text-xs">
+          <button type="submit" disabled={loading || !brandName.trim() || health.runtime !== "private"} className="btn-pink px-5 py-2.5 rounded-xl text-xs">
             {loading ? "Drafting..." : "Draft Outreach Package"}
           </button>
         </div>
       </form>
 
+      <p role="status" className="sr-only">
+        {loading ? "Creating outreach drafts." : result && !errorMsg ? "Outreach drafts ready." : ""}
+      </p>
       {errorMsg && (
-        <div className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] flex items-center gap-2">
+        <div role="alert" className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
@@ -266,14 +255,14 @@ export function PartnershipsWorkspace() {
           <aside className="lg:col-span-5 space-y-4">
             <div className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-5 space-y-3">
               <div className="flex items-center justify-between border-b border-[#E2E2E8] pb-2.5">
-                <h2 className="font-heading text-sm font-bold text-[#232326]">Brand Facts vs Suggestions</h2>
+                <h2 className="font-heading text-sm font-bold text-[#232326]">Partnership review</h2>
                 <ModeBadge mode={result.execution_mode} />
               </div>
 
               <div className="p-3 rounded-xl bg-[#F3EFFD] space-y-1.5 text-xs">
                 <div className="flex items-center justify-between font-semibold text-[#4A3293]">
-                  <span>Retrieved Website Facts</span>
-                  {result.verified_brand_facts?.source_url && (
+                  <span>Retrieved source material</span>
+                  {result.verified_brand_facts?.scrape_status === "retrieved" && result.verified_brand_facts.source_url && (
                     <a
                       href={result.verified_brand_facts.source_url}
                       target="_blank"
@@ -285,26 +274,26 @@ export function PartnershipsWorkspace() {
                     </a>
                   )}
                 </div>
-                {(result.verified_brand_facts?.facts || []).length > 0 ? (
+                {Boolean(result.verified_brand_facts?.facts.length) ? (
                   <ul className="space-y-1 text-[#232326]">
-                    {result.verified_brand_facts.facts.map((f: string, i: number) => (
+                    {result.verified_brand_facts?.facts.map((f: string, i: number) => (
                       <li key={i}>• {f}</li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-[#686872]">{result.verified_brand_facts?.note || "No live website facts retrieved."}</p>
+                  <p className="text-[#686872]">{result.verified_brand_facts?.note || "No brand source material retrieved."}</p>
                 )}
               </div>
 
               <div className="p-3 rounded-xl bg-[#FFF1EC] space-y-1 text-xs">
-                <span className="font-semibold text-[#A83812] block">Alignment Hypothesis (AI / Template)</span>
+                <span className="font-semibold text-[#A83812] block">Suggested audience alignment</span>
                 <p className="text-[#232326] leading-relaxed">{result.audience_alignment}</p>
               </div>
 
               <div className="p-3 rounded-xl bg-[#F4F4F6] border border-[#E2E2E8] space-y-2 text-xs">
                 <span className="font-semibold text-[#232326] block">Metrics &amp; Rate Math</span>
                 <p className="text-[11px] text-[#686872]">{result.metrics_calculation?.summary}</p>
-                {(result.metrics_calculation?.breakdown || []).map((b: any, i: number) => (
+                {(result.metrics_calculation?.breakdown || []).map((b, i) => (
                   <div key={i} className="flex items-center justify-between border-t border-[#E2E2E8] pt-1.5">
                     <div>
                       <div className="font-medium text-[#232326]">{b.label}</div>
@@ -319,20 +308,13 @@ export function PartnershipsWorkspace() {
 
           {/* Right: Editable Outreach Drafts */}
           <section className="lg:col-span-7 bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-5 sm:p-6 space-y-4">
-            <div role="tablist" aria-label="Outreach formats" className="flex items-center gap-1 border-b border-[#E2E2E8] overflow-x-auto text-xs">
-              {[
-                { id: "email", label: "Cold Email Draft" },
-                { id: "followup", label: "Follow-Up" },
-                { id: "linkedin", label: "Direct Note" },
-                { id: "concepts", label: "Partnership Ideas" },
-                { id: "agenda", label: "Call Agenda" },
-              ].map((t) => (
+            <div role="tablist" onKeyDown={handleTabKeys} aria-label="Outreach formats" className="flex items-center gap-1 border-b border-[#E2E2E8] overflow-x-auto text-xs">
+              {OUTREACH_FORMATS.map((t) => (
                 <button
                   key={t.id}
                   type="button"
-                  role="tab"
-                  aria-selected={activeTab === t.id}
-                  onClick={() => setActiveTab(t.id as any)}
+                  {...tabProps("outreach-format", t.id, activeTab)}
+                  onClick={() => setActiveTab(t.id)}
                   className={`px-3 py-2 whitespace-nowrap font-medium ${activeTab === t.id ? "text-[#232326]" : "text-[#686872]"}`}
                 >
                   {t.label}
@@ -340,6 +322,7 @@ export function PartnershipsWorkspace() {
               ))}
             </div>
 
+            <TabPanels group="outreach-format" tabs={OUTREACH_FORMATS.map((format) => format.id)} selected={activeTab} focusable>
             {activeTab === "email" && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
@@ -347,7 +330,7 @@ export function PartnershipsWorkspace() {
                   <button
                     type="button"
                     onClick={() => copyText(result.cold_email || "", "em")}
-                    className="text-[#F43F85] font-medium inline-flex items-center gap-1"
+                    className="text-[#B8205A] font-medium inline-flex items-center gap-1"
                   >
                     {copiedKey === "em" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedKey === "em" ? "Copied" : "Copy Draft"}</span>
@@ -355,6 +338,7 @@ export function PartnershipsWorkspace() {
                 </div>
                 <textarea
                   rows={11}
+                  aria-label="Cold email draft"
                   value={result.cold_email || ""}
                   onChange={(e) => setResult({ ...result, cold_email: e.target.value })}
                   className="w-full p-4 rounded-xl border border-[#E2E2E8] bg-[#F4F4F6] text-sm text-[#232326] leading-relaxed"
@@ -369,7 +353,7 @@ export function PartnershipsWorkspace() {
                   <button
                     type="button"
                     onClick={() => copyText(result.follow_up_email || "", "fu")}
-                    className="text-[#F43F85] font-medium inline-flex items-center gap-1"
+                    className="text-[#B8205A] font-medium inline-flex items-center gap-1"
                   >
                     {copiedKey === "fu" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedKey === "fu" ? "Copied" : "Copy"}</span>
@@ -377,6 +361,7 @@ export function PartnershipsWorkspace() {
                 </div>
                 <textarea
                   rows={7}
+                  aria-label="Follow-up email draft"
                   value={result.follow_up_email || ""}
                   onChange={(e) => setResult({ ...result, follow_up_email: e.target.value })}
                   className="w-full p-4 rounded-xl border border-[#E2E2E8] bg-[#F4F4F6] text-sm text-[#232326]"
@@ -391,7 +376,7 @@ export function PartnershipsWorkspace() {
                   <button
                     type="button"
                     onClick={() => copyText(result.linkedin_message || "", "li")}
-                    className="text-[#F43F85] font-medium inline-flex items-center gap-1"
+                    className="text-[#B8205A] font-medium inline-flex items-center gap-1"
                   >
                     {copiedKey === "li" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedKey === "li" ? "Copied" : "Copy"}</span>
@@ -399,6 +384,7 @@ export function PartnershipsWorkspace() {
                 </div>
                 <textarea
                   rows={5}
+                  aria-label="LinkedIn direct note"
                   value={result.linkedin_message || ""}
                   onChange={(e) => setResult({ ...result, linkedin_message: e.target.value })}
                   className="w-full p-4 rounded-xl border border-[#E2E2E8] bg-[#F4F4F6] text-sm text-[#232326]"
@@ -425,6 +411,7 @@ export function PartnershipsWorkspace() {
                 ))}
               </ul>
             )}
+            </TabPanels>
           </section>
         </div>
       )}

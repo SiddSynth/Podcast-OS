@@ -1,17 +1,16 @@
 import io
-import os
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.main import app, preseed_database
+from backend.app.main import app
 from backend.app.tools.url_safety import validate_public_url
 from backend.app.agents.transcript_parser import parse_transcript, build_srt_from_segments
 
 
 @pytest.fixture(scope="module")
 def client():
-    preseed_database()
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000),
+                    headers={"x-podcastos-local": "1"}) as c:
         yield c
 
 
@@ -19,8 +18,8 @@ def test_health_endpoint(client):
     res = client.get("/health")
     assert res.status_code == 200
     body = res.json()
-    assert body["database"] == "connected"
-    assert body["chromadb"] == "ready"
+    assert body["database"] == "SQLite"
+    assert body["search_engine"] == "Lexical passage search"
     assert body["execution_mode"] in ("live", "deterministic")
 
 
@@ -56,7 +55,8 @@ def test_timed_vs_untimed_transcript_parsing():
     timed = parse_transcript(timed_raw)
     assert timed["has_timestamps"] is True
     assert timed["segments"][0]["start_sec"] == 10.0
-    assert build_srt_from_segments(timed["segments"]) is not None
+    assert timed["segments"][0]["timing"] == "inferred_end"
+    assert build_srt_from_segments(timed["segments"]) is None
 
     untimed_raw = "Host: Welcome.\nGuest: Glad to be here without any timecodes."
     untimed = parse_transcript(untimed_raw)
@@ -102,11 +102,12 @@ def test_shorts_recalculate_updates_excerpt(client):
     assert body["timestamp_start"] == "00:18"
     assert body["timestamp_end"] == "00:50"
     assert "microphones and acoustics" in body["original_excerpt"]
-    assert body["srt_content"] is not None
+    assert body["srt_content"] is None
+    assert body["editorial_assessment"]["timing_verified"] is False
 
 
 def test_podcastgpt_search_and_insufficient_evidence(client):
-    ok = client.post("/podcastgpt/chat", json={"query": "noise gates underwater room acoustics"})
+    ok = client.post("/podcastgpt/chat", json={"query": "aggressive noise gates underwater"})
     assert ok.status_code == 200
     ok_body = ok.json()
     assert ok_body["insufficient_evidence"] is False
@@ -157,38 +158,19 @@ def test_repurpose_and_sponsor_outreach_honesty(client):
     assert "$200.00" in str(sp_body["metrics_calculation"]["breakdown"])
 
 
-def test_kb_session_isolation_and_validation(client):
-    kbs = client.get("/kb").json()
-    kb_id = kbs[0]["id"]
-
-    # Reject unsupported file extension
-    bad = client.post(
-        f"/kb/{kb_id}/upload",
-        headers={"X-Session-Id": "sess-alpha"},
-        files={"file": ("malware.exe", io.BytesIO(b"MZ"), "application/octet-stream")},
-    )
+def test_kb_validation_and_single_owner_access(client):
+    kb_id = client.get("/kb").json()[0]["id"]
+    bad = client.post(f"/kb/{kb_id}/upload", files={"file": ("invalid.exe", io.BytesIO(b"MZ"))})
     assert bad.status_code == 400
-
-    # Upload valid txt in sess-alpha
     up = client.post(
         f"/kb/{kb_id}/upload",
-        headers={"X-Session-Id": "sess-alpha"},
-        files={"file": ("notes.txt", io.BytesIO(b"[00:00:05] Host: Testing KB isolation."), "text/plain")},
+        files={"file": ("notes.txt", io.BytesIO(b"Testing private workspace upload."))},
     )
     assert up.status_code == 200
     doc_id = up.json()["id"]
-
-    # sess-beta must NOT see sess-alpha's document
-    beta_docs = client.get("/kb", headers={"X-Session-Id": "sess-beta"}).json()[0]["documents"]
-    assert all(d["id"] != doc_id for d in beta_docs)
-
-    # sess-beta cannot preview or delete sess-alpha's document
-    assert client.get(f"/kb/document/{doc_id}/preview", headers={"X-Session-Id": "sess-beta"}).status_code == 403
-    assert client.delete(f"/kb/document/{doc_id}", headers={"X-Session-Id": "sess-beta"}).status_code == 403
-
-    # sess-alpha can preview and delete
-    assert client.get(f"/kb/document/{doc_id}/preview", headers={"X-Session-Id": "sess-alpha"}).status_code == 200
-    assert client.delete(f"/kb/document/{doc_id}", headers={"X-Session-Id": "sess-alpha"}).status_code == 200
+    assert client.get(f"/kb/document/{doc_id}/preview").json()["preview"] == "Testing private workspace upload."
+    assert client.delete(f"/kb/document/{doc_id}", headers={"origin": "https://unrelated.example"}).status_code == 403
+    assert client.delete(f"/kb/document/{doc_id}").status_code == 200
 
 
 def test_analytics_and_settings_guard(client):

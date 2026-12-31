@@ -90,10 +90,14 @@ export default function StudioHome() {
   const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    setImportTranscript(text);
-    if (!importTitle) {
-      setImportTitle(file.name.replace(/\.[^.]+$/, ""));
+    try {
+      if (file.size > 2_000_000) throw new Error("Choose a TXT, SRT or VTT file under 2 MB.");
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      setImportTranscript(text);
+      if (!importTitle) setImportTitle(file.name.replace(/\.[^.]+$/, ""));
+      setFormError(null);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Could not read the transcript file.");
     }
   };
 
@@ -111,7 +115,7 @@ export default function StudioHome() {
               What are you cutting next?
             </h1>
             <p className="text-sm text-[#686872] leading-relaxed">
-              Move an episode from guest prep to timeline moments and faithful written drafts. Pick up your active session below or start from a guest, transcript, YouTube link, or the curated demo.
+              {health.runtime === "public-demo" ? "Explore a fictional transcript and its editing handoff. Use the private installation to import your own work." : "Import a transcript, shortlist source-backed clips, and prepare an editing handoff."}
             </p>
           </div>
 
@@ -125,6 +129,7 @@ export default function StudioHome() {
             </Link>
             <button
               type="button"
+              disabled={health.runtime !== "private" || !health.reachable}
               onClick={() => setShowImportPanel(showImportPanel === "transcript" ? null : "transcript")}
               className="btn-surface px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2"
             >
@@ -133,10 +138,11 @@ export default function StudioHome() {
             </button>
             <button
               type="button"
+              disabled={health.runtime !== "private" || !health.reachable}
               onClick={() => setShowImportPanel(showImportPanel === "youtube" ? null : "youtube")}
               className="btn-surface px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2"
             >
-              <Video className="w-4 h-4 text-[#F43F85]" />
+              <Video className="w-4 h-4 text-[#B8205A]" />
               <span>YouTube Link</span>
             </button>
             <button
@@ -173,7 +179,7 @@ export default function StudioHome() {
               <div className="p-3 rounded-xl bg-[#FFF1EC] border border-[#FFD3C4] text-xs text-[#A83812] flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>
-                  Backend server is not connected ({health.message || "offline"}). Start the FastAPI server to parse and index new sessions, or open the One-Click Curated Demo above.
+                  Start the private backend to import episodes, or open the fictional sample.
                 </span>
               </div>
             )}
@@ -231,9 +237,9 @@ export default function StudioHome() {
                   <label htmlFor="ep-tx" className="block text-xs font-medium text-[#232326]">
                     Transcript Text (.txt, .srt, .vtt, or [MM:SS] format) *
                   </label>
-                  <label className="text-xs text-[#F43F85] font-medium cursor-pointer hover:underline">
+                  <label className="text-xs text-[#B8205A] font-medium cursor-pointer hover:underline">
                     Load .txt / .srt / .vtt file
-                    <input type="file" accept=".txt,.srt,.vtt,.md" onChange={handleFileImport} className="hidden" />
+                    <input type="file" aria-label="Import transcript file" accept=".txt,.srt,.vtt,.md" onChange={handleFileImport} className="sr-only" />
                   </label>
                 </div>
                 <textarea
@@ -249,7 +255,7 @@ export default function StudioHome() {
             )}
 
             {formError && (
-              <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B]">
+              <div role="alert" className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B]">
                 {formError}
               </div>
             )}
@@ -279,7 +285,7 @@ export default function StudioHome() {
           {activeEpisode && (
             <div className="flex items-center gap-2">
               {activeEpisode.is_sample && <ModeBadge mode="demo" label="Curated Sample" />}
-              <span className="text-xs font-mono px-2.5 py-1 rounded-full bg-[#F4F4F6] text-[#232326] border border-[#E2E2E8]">
+              <span className="text-xs font-mono whitespace-nowrap shrink-0 px-2.5 py-1 rounded-full bg-[#f0eae1] text-[#251f1a] border border-[#d8cec2]">
                 {activeEpisode.has_timestamps ? "Timed Transcript" : "Untimed Text"}
               </span>
             </div>
@@ -308,7 +314,7 @@ export default function StudioHome() {
               step: "Repurpose",
               href: "/repurpose",
               icon: Repeat2,
-              accent: "text-[#F43F85] bg-[#FDF2F7]",
+              accent: "text-[#B8205A] bg-[#FDF2F7]",
               summary: shortlistCount > 0 ? `${shortlistCount} shortlisted clip(s) ready to adapt` : "Draft posts, threads & newsletters",
               cta: "Open Drafts",
             },
@@ -335,7 +341,7 @@ export default function StudioHome() {
                   <p className="text-xs text-[#686872] mt-0.5 leading-snug">{stage.summary}</p>
                 </div>
               </div>
-              <div className="text-xs font-semibold text-[#232326] group-hover:text-[#F43F85] inline-flex items-center gap-1">
+              <div className="text-xs font-semibold text-[#232326] group-hover:text-[#B8205A] inline-flex items-center gap-1">
                 <span>{stage.cta}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </div>
@@ -420,7 +426,7 @@ export default function StudioHome() {
           <div className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-6 space-y-3">
             <div className="flex items-center justify-between border-b border-[#E2E2E8] pb-3">
               <h2 className="font-heading text-base font-bold text-[#232326] flex items-center gap-2">
-                <BookmarkCheck className="w-4 h-4 text-[#F43F85]" />
+                <BookmarkCheck className="w-4 h-4 text-[#B8205A]" />
                 <span>Saved Clip Shortlist</span>
               </h2>
               <span className="text-xs font-mono text-[#686872]">{shortlistCount} saved</span>
@@ -452,7 +458,7 @@ export default function StudioHome() {
           <div className="bg-[#FFFFFF] border border-[#E2E2E8] rounded-2xl p-6 space-y-3">
             <div className="flex items-center justify-between border-b border-[#E2E2E8] pb-3">
               <h2 className="font-heading text-base font-bold text-[#232326]">Recent Guest Research</h2>
-              <Link href="/prepare" className="text-xs text-[#F43F85] font-medium hover:underline">
+              <Link href="/prepare" className="text-xs text-[#B8205A] font-medium hover:underline">
                 Open Prepare →
               </Link>
             </div>

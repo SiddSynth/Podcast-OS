@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+sqlalchemy
+pydantic
+pydantic-settings
+python-multipart
+requests
+beautifulsoup4
+python-docx
+pypdf
+youtube-transcript-api
+certifi
+urllib3

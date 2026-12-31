@@ -1,71 +1,54 @@
 import { NextRequest, NextResponse } from "next/server";
+import { backendBase, isLocalRequest, isPublicDemo } from "@/lib/serverMode";
 import { handleVercelBackend } from "@/lib/vercelBackend/handlers";
 
-function getUpstreamBackendUrl(): string | null {
-  const configured = (process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
-  if (configured) return configured;
-  if (process.env.VERCEL === "1") return null;
-  return "http://127.0.0.1:8000";
-}
-
-async function proxyOrServerless(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+async function proxyOrDemo(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
-  const subPath = (path || []).join("/");
-  const upstreamBase = getUpstreamBackendUrl();
-
-  if (!upstreamBase) {
-    return handleVercelBackend(request, subPath);
+  if (!path.every((part) => /^[a-zA-Z0-9_-]+$/.test(part))) {
+    return NextResponse.json({ detail: "Invalid API path." }, { status: 400 });
   }
-
-  const search = request.nextUrl.search || "";
-  const targetUrl = `${upstreamBase}/${subPath}${search}`;
-
+  const subPath = path.join("/");
+  if (isPublicDemo()) return handleVercelBackend(request, subPath);
+  const { method } = request;
+  const write = method !== "GET";
+  if (!isLocalRequest(request) || write && request.headers.get("x-podcastos-local") !== "1") {
+    return NextResponse.json({ detail: "Open the local PodcastOS app to access this workspace." }, { status: 403 });
+  }
+  const targetUrl = backendBase() + "/" + subPath + request.nextUrl.search;
   const headers = new Headers();
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
-  const sessionId = request.headers.get("x-session-id");
-  if (sessionId) headers.set("x-session-id", sessionId);
-
-  const method = request.method;
-  const init: RequestInit = { method, headers, cache: "no-store" };
-  if (method !== "GET" && method !== "HEAD") {
-    const bodyBuf = await request.arrayBuffer();
-    if (bodyBuf.byteLength > 0) init.body = bodyBuf;
-  }
-
+  if (write) headers.set("x-podcastos-local", "1");
+  const limit = 10 * 1024 * 1024 + 65536;
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 35000);
-    init.signal = controller.signal;
-    const upstream = await fetch(targetUrl, init);
-    clearTimeout(timer);
-
-    const respHeaders = new Headers();
-    const upstreamType = upstream.headers.get("content-type");
-    if (upstreamType) respHeaders.set("content-type", upstreamType);
-    const payload = await upstream.arrayBuffer();
-    return new NextResponse(payload, { status: upstream.status, headers: respHeaders });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Upstream connection error";
-    return NextResponse.json(
-      { error: `Could not reach PodcastOS backend at ${upstreamBase}: ${msg}` },
-      { status: 502 }
-    );
+    const reader = request.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    if (reader) {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        length += value.byteLength;
+        if (length > limit) {
+          await reader.cancel();
+          return NextResponse.json({ detail: "Request exceeds the upload limit." }, { status: 413 });
+        }
+        chunks.push(value);
+      }
+    }
+    const upstream = await fetch(targetUrl, {
+      method, headers, body: length ? Buffer.concat(chunks, length) : undefined,
+      signal: AbortSignal.timeout(35000), redirect: "error", cache: "no-store",
+    });
+    const responseHeaders = new Headers({ "Cache-Control": "no-store" });
+    for (const name of ["content-type", "content-disposition"]) {
+      const value = upstream.headers.get(name);
+      if (value) responseHeaders.set(name, value);
+    }
+    return new NextResponse(upstream.body, { status: upstream.status, headers: responseHeaders });
+  } catch {
+    return NextResponse.json({ detail: "Could not reach the private backend. Verify it is running and retry." }, { status: 502 });
   }
 }
 
-export async function GET(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
-  return proxyOrServerless(req, ctx);
-}
-export async function POST(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
-  return proxyOrServerless(req, ctx);
-}
-export async function PUT(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
-  return proxyOrServerless(req, ctx);
-}
-export async function PATCH(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
-  return proxyOrServerless(req, ctx);
-}
-export async function DELETE(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
-  return proxyOrServerless(req, ctx);
-}
+export { proxyOrDemo as GET, proxyOrDemo as POST, proxyOrDemo as PUT, proxyOrDemo as PATCH, proxyOrDemo as DELETE };
